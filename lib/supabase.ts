@@ -1,11 +1,8 @@
 import { createClient } from '@supabase/supabase-js'
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import Constants from 'expo-constants'
 
-const { supabaseUrl, supabasePublishableKey } = Constants.expoConfig?.extra as {
-  supabaseUrl: string
-  supabasePublishableKey: string
-}
+const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL as string
+const supabasePublishableKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY as string
 
 export const supabase = createClient(supabaseUrl, supabasePublishableKey, {
   auth: {

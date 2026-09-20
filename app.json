@@ -31,10 +31,6 @@
           "iosUrlScheme": "com.googleusercontent.apps.placeholder"
         }
       ]
-    ],
-    "extra": {
-      "supabaseUrl": "https://usgtrioxazoedymnidtj.supabase.co",
-      "supabasePublishableKey": "sb_publishable_iPCk128X9inopztDLDZo7Q_psYzuN8F"
-    }
+    ]
   }
 }
