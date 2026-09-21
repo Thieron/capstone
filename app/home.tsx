@@ -1,18 +1,29 @@
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
+import { supabase } from '../lib/supabase'
 
 const Home = () => {
   const router = useRouter()
+
+  // Sign out follows the same Supabase auth flow used in index.tsx, which
+  // listens for auth state and redirects unauthenticated users to '/'
+  const handleSignOut = async () => {
+    await supabase.auth.signOut()
+    router.replace('/')
+  }
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.wrapper}>
         <View style={styles.column}>
+          <View style={styles.topRow}>
+            <TouchableOpacity onPress={handleSignOut}>
+              <Text style={styles.signOut}>Sign Out</Text>
+            </TouchableOpacity>
+          </View>
+
           <View style={styles.brand}>
-            <View style={styles.mark}>
-              <Text style={styles.markText}>📍</Text>
-            </View>
             <Text style={styles.title}>PinIt</Text>
             <Text style={styles.subtitle}>Pin it. Find it.</Text>
           </View>
@@ -54,6 +65,16 @@ const styles = StyleSheet.create({
   column: {
     width: '100%',
     maxWidth: 400,
+  },
+  topRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    marginBottom: 8,
+  },
+  signOut: {
+    color: '#C0392B',
+    fontSize: 14,
+    fontWeight: '500',
   },
   brand: {
     alignItems: 'center',
