@@ -1,20 +1,37 @@
-import { useRouter } from 'expo-router'
 import { useState } from 'react'
-import { Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native'
+import {
+  Alert,
+  Image,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { useLocalSearchParams, useRouter } from 'expo-router'
+import { GoogleSignin } from '@react-native-google-signin/google-signin'
 import * as ImagePicker from 'expo-image-picker'
+import { supabase } from '../../lib/supabase'
 import { useReports } from '../../context/ReportsContext'
 import { colors, layout } from '../../theme/colors'
 
 // Profile page. Sprint 1 deliverable, editable display name and picture.
-// Currently local state. Swap in Kevin's Account.tsx once Supabase profiles exist.
+// Sign out logic carried over from Hanzhe's home screen implementation.
 const Profile = () => {
+  const router = useRouter()
+  const { guest } = useLocalSearchParams<{ guest?: string }>()
+  const isGuest = guest === '1'
+
   const { reports, requests } = useReports()
-  const router = useRouter()  
-  const [name, setName] = useState('Matt Vu')
-  const [draftName, setDraftName] = useState('Matt Vu')
+
+  const [name, setName] = useState(isGuest ? 'Guest' : 'Matt Vu')
+  const [draftName, setDraftName] = useState(isGuest ? 'Guest' : 'Matt Vu')
   const [editing, setEditing] = useState(false)
   const [avatar, setAvatar] = useState<string | null>(null)
+  const [signingOut, setSigningOut] = useState(false)
 
   const posted = reports.length
   const resolved = reports.filter((r) => r.status === 'resolved').length
@@ -34,6 +51,29 @@ const Profile = () => {
     if (draftName.trim()) setName(draftName.trim())
     else setDraftName(name)
     setEditing(false)
+  }
+
+  // Sign out follows the same Supabase auth flow used in index.tsx, which
+  // listens for auth state and redirects unauthenticated users to '/'
+  const handleSignOut = async () => {
+    setSigningOut(true)
+    try {
+      // Clear the native Google session so the account picker shows next time.
+      // Skipped on web; ignore errors if the user never used Google.
+      if (Platform.OS !== 'web') {
+        await GoogleSignin.signOut().catch(() => {})
+      }
+
+      const { error } = await supabase.auth.signOut()
+      if (error) {
+        Alert.alert('Sign out failed', error.message)
+        return
+      }
+
+      router.replace('/')
+    } finally {
+      setSigningOut(false)
+    }
   }
 
   return (
@@ -79,7 +119,9 @@ const Profile = () => {
               </>
             )}
 
-            <Text style={styles.affiliation}>University of Virginia</Text>
+            <Text style={styles.affiliation}>
+              {isGuest ? 'Browsing as a guest' : 'University of Virginia'}
+            </Text>
           </View>
 
           <View style={styles.stats}>
@@ -120,9 +162,21 @@ const Profile = () => {
             Settings are display only until Sprint 3 wires up location and notifications.
           </Text>
 
-          <TouchableOpacity style={styles.signOut} onPress={() => router.replace('/')}>
-            <Text style={styles.signOutText}>Sign out</Text>
-          </TouchableOpacity>
+          {isGuest ? (
+            <TouchableOpacity style={styles.signIn} onPress={() => router.replace('/')}>
+              <Text style={styles.signInText}>Sign in</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              style={styles.signOut}
+              onPress={handleSignOut}
+              disabled={signingOut}
+            >
+              <Text style={[styles.signOutText, signingOut && styles.disabled]}>
+                {signingOut ? 'Signing out…' : 'Sign out'}
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -133,7 +187,12 @@ export default Profile
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.background },
-  scroll: { alignItems: 'center', paddingVertical: 24, paddingHorizontal: 16 },
+  scroll: {
+    alignItems: 'center',
+    paddingTop: 24,
+    paddingBottom: 110,
+    paddingHorizontal: 16,
+  },
   column: { width: '100%', maxWidth: layout.maxWidth },
   heading: { fontSize: 26, fontWeight: '700', color: colors.navy, marginBottom: 20 },
   card: {
@@ -214,12 +273,7 @@ const styles = StyleSheet.create({
   settingLabel: { fontSize: 14, color: colors.navy },
   settingValue: { fontSize: 14, color: colors.faint },
   divider: { height: 1, backgroundColor: colors.border },
-  note: {
-    fontSize: 12,
-    color: colors.faint,
-    marginTop: 12,
-    lineHeight: 18,
-  },
+  note: { fontSize: 12, color: colors.faint, marginTop: 12, lineHeight: 18 },
   signOut: {
     borderWidth: 1,
     borderColor: colors.border,
@@ -230,4 +284,13 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   signOutText: { fontSize: 15, fontWeight: '600', color: colors.danger },
+  signIn: {
+    backgroundColor: colors.blue,
+    borderRadius: 10,
+    paddingVertical: 14,
+    alignItems: 'center',
+    marginTop: 24,
+  },
+  signInText: { fontSize: 15, fontWeight: '600', color: '#FFFFFF' },
+  disabled: { opacity: 0.5 },
 })

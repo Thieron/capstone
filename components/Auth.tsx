@@ -1,10 +1,25 @@
 import React, { useState } from 'react'
-import { Alert, Text, TextInput, TouchableOpacity, View } from 'react-native'
+import { Alert, Platform, Text, TextInput, TouchableOpacity, View } from 'react-native'
+import {
+  GoogleSignin,
+  GoogleSigninButton,
+  isErrorWithCode,
+  isSuccessResponse,
+  statusCodes,
+} from '@react-native-google-signin/google-signin'
 import { supabase } from '../lib/supabase'
 import { appStyles } from '../styles/styles'
 
 //Auth boilerplate for user login and signup with email and password
 //Source: https://supabase.com/docs/guides/getting-started/tutorials/with-expo-react-native?utm_source=youtube&utm_medium=social&utm_term=expo-react-native&utm_content=AE7dKIKMJy4&queryGroups=database-method&database-method=dashboard
+
+// Native Google Sign-In only exists on Android/iOS. Configure it once, outside the component.
+// This must be the WEB client ID from Google Cloud, not the Android one.
+if (Platform.OS !== 'web') {
+  GoogleSignin.configure({
+    webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
+  })
+}
 
 export default function Auth() {
   const [email, setEmail] = useState('')
@@ -40,6 +55,52 @@ export default function Auth() {
       else if (!data.session) Alert.alert('Check your inbox', 'Confirm your email to finish signing up.')
     } catch (error) {
       Alert.alert('Sign up failed', error instanceof Error ? error.message : String(error))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function signInWithGoogle() {
+    setLoading(true)
+    try {
+      // Web: redirect to Google through Supabase, then back to this page.
+      if (Platform.OS === 'web') {
+        const { error } = await supabase.auth.signInWithOAuth({
+          provider: 'google',
+          options: { redirectTo: window.location.origin },
+        })
+        if (error) Alert.alert('Google sign in failed', error.message)
+        return
+      }
+
+      // Android/iOS: native account picker, then hand the ID token to Supabase.
+      await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true })
+      const response = await GoogleSignin.signIn()
+
+      // If the user closes the account picker, response.type is 'cancelled'. Do nothing.
+      if (!isSuccessResponse(response)) return
+
+      const idToken = response.data.idToken
+      if (!idToken) throw new Error('Google did not return an ID token.')
+
+      const { error } = await supabase.auth.signInWithIdToken({
+        provider: 'google',
+        token: idToken,
+      })
+
+      if (error) Alert.alert('Google sign in failed', error.message)
+      // On success, your onAuthStateChange listener picks up the new session.
+    } catch (error) {
+      if (isErrorWithCode(error)) {
+        switch (error.code) {
+          case statusCodes.IN_PROGRESS:
+            return // a sign-in is already running
+          case statusCodes.PLAY_SERVICES_NOT_AVAILABLE:
+            Alert.alert('Google Play Services is unavailable or out of date on this device.')
+            return
+        }
+      }
+      Alert.alert('Google sign in failed', error instanceof Error ? error.message : String(error))
     } finally {
       setLoading(false)
     }
@@ -86,6 +147,29 @@ export default function Auth() {
           <Text style={styles.buttonText}>Sign up</Text>
         </TouchableOpacity>
       </View>
+
+      <Text style={{ textAlign: 'center', marginVertical: 12, opacity: 0.6 }}>or</Text>
+
+      <View style={styles.verticallySpaced}>
+        {Platform.OS === 'web' ? (
+          <TouchableOpacity
+            style={[styles.button, loading && styles.buttonDisabled]}
+            onPress={() => signInWithGoogle()}
+            disabled={loading}
+          >
+            <Text style={styles.buttonText}>Continue with Google</Text>
+          </TouchableOpacity>
+        ) : (
+          <GoogleSigninButton
+            size={GoogleSigninButton.Size.Wide}
+            color={GoogleSigninButton.Color.Dark}
+            onPress={() => signInWithGoogle()}
+            disabled={loading}
+            style={{ width: '100%', height: 48 }}
+          />
+        )}
+      </View>
+
     </View>
   )
 }

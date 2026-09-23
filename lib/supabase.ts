@@ -1,3 +1,4 @@
+import { Platform } from 'react-native'
 import { createClient } from '@supabase/supabase-js'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 
@@ -9,6 +10,8 @@ export const supabase = createClient(supabaseUrl, supabasePublishableKey, {
     storage: AsyncStorage as any,
     autoRefreshToken: true,
     persistSession: true,
-    detectSessionInUrl: false,
+    // On web, read the session from the URL after the Google OAuth redirect.
+    // On Android/iOS, Google sign-in uses signInWithIdToken, so there's no URL to read.
+    detectSessionInUrl: Platform.OS === 'web',
   },
 })
