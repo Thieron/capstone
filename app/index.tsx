@@ -54,17 +54,6 @@ const Login = () => {
             <Text style={styles.cardSub}>Use your UVA email to get started.</Text>
 
             <Auth />
-
-            <View style={styles.divider}>
-              <View style={styles.line} />
-              <Text style={styles.dividerText}>or</Text>
-              <View style={styles.line} />
-            </View>
-
-            <TouchableOpacity style={styles.google} disabled>
-              <Text style={styles.googleText}>Continue with Google</Text>
-            </TouchableOpacity>
-            <Text style={styles.soon}>Google sign in arrives with Sprint 1 auth work.</Text>
           </View>
 
           <TouchableOpacity onPress={handleGuestContinue} style={styles.guest}>
