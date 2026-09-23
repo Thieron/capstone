@@ -1,5 +1,13 @@
 import { Stack } from 'expo-router'
+import { ReportsProvider } from '../context/ReportsContext'
+import { ToastProvider } from '../context/ToastContext'
 
 export default function RootLayout() {
-  return <Stack screenOptions={{ headerShown: false }} />
+  return (
+    <ReportsProvider>
+      <ToastProvider>
+        <Stack screenOptions={{ headerShown: false }} />
+      </ToastProvider>
+    </ReportsProvider>
+  )
 }

@@ -1,21 +1,21 @@
 import { useEffect } from 'react'
-import { StyleSheet, Text, View, TouchableOpacity } from 'react-native'
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
 import { supabase } from '../lib/supabase'
 import Auth from '../components/Auth'
+import { colors, layout } from '../theme/colors'
 
 // AI Citation
 // Description: Boilerplate mobile application login screen
-// AI Use: Generated with Claude Code on 2026-09-20.
-// Prompt: "Create a basic boilerplate home screen for the PinIt mobile app
+// AI Use: Generated with Claude Code on 2026-09-20, restyled 2026-09-23.
 
 const Login = () => {
   const router = useRouter()
 
   //User login boilerplate from Supabase
   //Description: creating user login state and email state to manage user authentication
-  //Source: https://supabase.com/docs/guides/getting-started/tutorials/with-expo-react-native?utm_source=youtube&utm_medium=social&utm_term=expo-react-native&utm_content=AE7dKIKMJy4&queryGroups=database-method&database-method=dashboard
+  //Source: https://supabase.com/docs/guides/getting-started/tutorials/with-expo-react-native
 
   useEffect(() => {
     supabase.auth.getClaims().then(({ data }) => {
@@ -38,23 +38,33 @@ const Login = () => {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.content}>
-        <View style={styles.header}>
-          <Text style={styles.title}>PinIt</Text>
-          <Text style={styles.subtitle}>
-            Pin it. Find it.
+    <SafeAreaView style={styles.safeArea}>
+      <ScrollView contentContainerStyle={styles.scroll}>
+        <View style={styles.column}>
+          <View style={styles.brand}>
+            <View style={styles.mark}>
+              <Text style={styles.markText}>📍</Text>
+            </View>
+            <Text style={styles.title}>PinIt</Text>
+            <Text style={styles.tagline}>Pin it. Find it.</Text>
+          </View>
+
+          <View style={styles.card}>
+            <Text style={styles.cardHeading}>Sign in</Text>
+            <Text style={styles.cardSub}>Use your UVA email to get started.</Text>
+
+            <Auth />
+          </View>
+
+          <TouchableOpacity onPress={handleGuestContinue} style={styles.guest}>
+            <Text style={styles.guestText}>Continue as guest</Text>
+          </TouchableOpacity>
+
+          <Text style={styles.footnote}>
+            PinIt is limited to the University of Virginia community.
           </Text>
         </View>
-
-        <View style={styles.actions}>
-          <Auth />
-
-          <TouchableOpacity onPress={handleGuestContinue}>
-            <Text style={styles.secondaryText}>Continue as guest</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
+      </ScrollView>
     </SafeAreaView>
   )
 }
@@ -62,53 +72,70 @@ const Login = () => {
 export default Login
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-  },
-  content: {
-    flex: 1,
-    paddingHorizontal: 24,
-    paddingVertical: 48,
-    justifyContent: 'space-between',
-  },
-  header: {
-    marginTop: 24,
-  },
-  title: {
-    fontSize: 40,
-    fontWeight: '700',
-    color: '#1A1A2E',
-    textAlign: 'center',
-  },
-  subtitle: {
-    fontSize: 16,
-    color: '#5A5A72',
-    textAlign: 'center',
-    marginTop: 8,
-    paddingHorizontal: 16,
-  },
-  actions: {
+  safeArea: { flex: 1, backgroundColor: colors.background },
+  scroll: {
+    flexGrow: 1,
     alignItems: 'center',
-    marginBottom: 24,
+    justifyContent: 'center',
+    paddingVertical: 32,
+    paddingHorizontal: 20,
   },
-  primaryButton: {
-    backgroundColor: '#2F80ED',
-    paddingVertical: 14,
-    paddingHorizontal: 32,
+  column: { width: '100%', maxWidth: 420 },
+  brand: { alignItems: 'center', marginBottom: 28 },
+  mark: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: colors.blueSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
+  },
+  markText: { fontSize: 32 },
+  title: { fontSize: 42, fontWeight: '700', color: colors.navy, letterSpacing: -0.5 },
+  tagline: { fontSize: 15, color: colors.muted, marginTop: 6 },
+  card: {
+    backgroundColor: colors.surface,
+    borderRadius: layout.radiusLg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 20,
+    paddingTop: 22,
+    paddingBottom: 20,
+  },
+  cardHeading: { fontSize: 19, fontWeight: '700', color: colors.navy },
+  cardSub: { fontSize: 13, color: colors.muted, marginTop: 4 },
+  divider: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 20,
+    marginBottom: 16,
+  },
+  line: { flex: 1, height: 1, backgroundColor: colors.border },
+  dividerText: { fontSize: 12, color: colors.faint, fontWeight: '600' },
+  google: {
+    borderWidth: 1,
+    borderColor: colors.border,
     borderRadius: 10,
-    width: '100%',
+    paddingVertical: 13,
+    alignItems: 'center',
+    backgroundColor: '#FBFCFE',
+    opacity: 0.6,
   },
-  primaryButtonText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-  secondaryText: {
-    marginTop: 16,
-    color: '#5A5A72',
+  googleText: { fontSize: 15, fontWeight: '600', color: colors.navy },
+  soon: { fontSize: 11, color: colors.faint, textAlign: 'center', marginTop: 8 },
+  guest: { alignItems: 'center', marginTop: 20 },
+  guestText: {
     fontSize: 14,
+    color: colors.muted,
     textDecorationLine: 'underline',
+  },
+  footnote: {
+    fontSize: 12,
+    color: colors.faint,
+    textAlign: 'center',
+    marginTop: 24,
+    lineHeight: 18,
   },
 })
