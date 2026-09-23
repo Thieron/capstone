@@ -14,6 +14,7 @@ import { appStyles } from '../styles/styles'
 //Source: https://supabase.com/docs/guides/getting-started/tutorials/with-expo-react-native?utm_source=youtube&utm_medium=social&utm_term=expo-react-native&utm_content=AE7dKIKMJy4&queryGroups=database-method&database-method=dashboard
 
 // Native Google Sign-In only exists on Android/iOS. Configure it once, outside the component.
+// This must be the WEB client ID from Google Cloud, not the Android one.
 if (Platform.OS !== 'web') {
   GoogleSignin.configure({
     webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,

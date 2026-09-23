@@ -3,53 +3,73 @@ import { Alert, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { GoogleSignin } from '@react-native-google-signin/google-signin'
+
 import { supabase } from '../lib/supabase'
 
 const Home = () => {
   const router = useRouter()
   const { guest } = useLocalSearchParams<{ guest?: string }>()
   const isGuest = guest === '1'
-  const [loading, setLoading] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
 
-  async function handleLogOut() {
-    setLoading(true)
+  // Sign out follows the same Supabase auth flow used in index.tsx, which
+  // listens for auth state and redirects unauthenticated users to '/'
+  const handleSignOut = async () => {
+    setSigningOut(true)
     try {
       // Clear the native Google session so the account picker shows next time.
-      // Skipped on web and for guests; ignore errors if they never used Google.
+      // Skipped on web; ignore errors if the user never used Google.
       if (Platform.OS !== 'web') {
         await GoogleSignin.signOut().catch(() => { })
       }
 
       const { error } = await supabase.auth.signOut()
       if (error) {
-        Alert.alert('Log out failed', error.message)
+        Alert.alert('Sign out failed', error.message)
         return
       }
 
       router.replace('/')
     } finally {
-      setLoading(false)
+      setSigningOut(false)
     }
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.content}>
-        <Text style={styles.title}>Home Page</Text>
+    <SafeAreaView style={styles.safeArea}>
+      <View style={styles.wrapper}>
+        <View style={styles.column}>
+          <View style={styles.topRow}>
+            {isGuest ? (
+              <TouchableOpacity onPress={() => router.replace('/')}>
+                <Text style={styles.signIn}>Sign in</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity onPress={handleSignOut} disabled={signingOut}>
+                <Text style={[styles.signOut, signingOut && styles.disabled]}>
+                  {signingOut ? 'Signing out…' : 'Sign Out'}
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
 
-        {isGuest ? (
-          <TouchableOpacity style={styles.button} onPress={() => router.replace('/')}>
-            <Text style={styles.buttonText}>Sign in</Text>
+          <View style={styles.brand}>
+            <Text style={styles.title}>PinIt</Text>
+            <Text style={styles.subtitle}>Pin it. Find it.</Text>
+          </View>
+
+          <TouchableOpacity style={styles.primary} onPress={() => router.push('/report')}>
+            <Text style={styles.primaryText}>Report a Lost Item</Text>
           </TouchableOpacity>
-        ) : (
-          <TouchableOpacity
-            style={[styles.button, loading && styles.buttonDisabled]}
-            onPress={handleLogOut}
-            disabled={loading}
-          >
-            <Text style={styles.buttonText}>{loading ? 'Logging out…' : 'Log out'}</Text>
+
+          <TouchableOpacity style={styles.secondary} onPress={() => router.push('/report')}>
+            <Text style={styles.secondaryText}>Browse active reports</Text>
           </TouchableOpacity>
-        )}
+
+          <Text style={styles.footnote}>
+            Lost something on Grounds? Post it and people nearby get pinged.
+          </Text>
+        </View>
       </View>
     </SafeAreaView>
   )
@@ -57,35 +77,104 @@ const Home = () => {
 
 export default Home
 
+const NAVY = '#1A1A2E'
+const BLUE = '#2F80ED'
+const MUTED = '#6B7280'
+
 const styles = StyleSheet.create({
-  container: {
+  safeArea: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F4F6FA',
   },
-  content: {
+  wrapper: {
     flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
     paddingHorizontal: 24,
-    paddingVertical: 48,
-    justifyContent: 'space-between',
+  },
+  column: {
+    width: '100%',
+    maxWidth: 400,
+  },
+  topRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    marginBottom: 8,
+  },
+  signOut: {
+    color: '#C0392B',
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  signIn: {
+    color: BLUE,
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  disabled: {
+    opacity: 0.5,
+  },
+  brand: {
+    alignItems: 'center',
+    marginBottom: 40,
+  },
+  mark: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    backgroundColor: '#E6EEFC',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 18,
+  },
+  markText: {
+    fontSize: 34,
   },
   title: {
-    fontSize: 24,
+    fontSize: 46,
     fontWeight: '700',
-    color: '#1A1A2E',
+    color: NAVY,
+    letterSpacing: -0.5,
   },
-  button: {
-    backgroundColor: '#2F80ED',
-    paddingVertical: 14,
-    borderRadius: 10,
-    width: '100%',
+  subtitle: {
+    fontSize: 16,
+    color: MUTED,
+    marginTop: 8,
   },
-  buttonDisabled: {
-    opacity: 0.6,
+  primary: {
+    backgroundColor: BLUE,
+    borderRadius: 12,
+    paddingVertical: 16,
+    alignItems: 'center',
+    shadowColor: BLUE,
+    shadowOpacity: 0.28,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
   },
-  buttonText: {
+  primaryText: {
     color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '600',
+  },
+  secondary: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    paddingVertical: 16,
+    alignItems: 'center',
+    marginTop: 12,
+    borderWidth: 1,
+    borderColor: '#E3E6ED',
+  },
+  secondaryText: {
+    color: NAVY,
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  footnote: {
+    fontSize: 13,
+    color: '#9AA0AE',
     textAlign: 'center',
+    marginTop: 28,
+    lineHeight: 19,
   },
 })
