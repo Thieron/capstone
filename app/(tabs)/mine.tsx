@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { reportError } from '../../lib/reports'
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
@@ -5,13 +7,29 @@ import { useReports } from '../../context/ReportsContext'
 import ReportCard from '../../components/ReportCard'
 import { colors, layout } from '../../theme/colors'
 import { useToast } from '../../context/ToastContext'
-import { tapSuccess, tapLight } from '../../lib/haptics'
+import { tapSuccess } from '../../lib/haptics'
 
 // Personal reports page. Owners resolve or extend their own reports here.
 const MyReports = () => {
   const router = useRouter()
-  const { reports, resolveReport, extendReport } = useReports()
+  const { myReports: reports, resolveReport, extendReport, loading, loadError, refreshReports } = useReports()
   const { showToast } = useToast()
+
+  const [pending, setPending] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const update = async (id: string, extend: boolean) => {
+    setPending(true)
+    setSaveError(null)
+    try {
+      await (extend ? extendReport(id) : resolveReport(id))
+      tapSuccess()
+      showToast(extend ? 'Extended 24 hours' : 'Marked as resolved')
+    } catch (error) {
+      setSaveError(reportError(error))
+    } finally {
+      setPending(false)
+    }
+  }
 
   const active = reports.filter((r) => r.status === 'active')
   const resolved = reports.filter((r) => r.status === 'resolved')
@@ -26,7 +44,10 @@ const MyReports = () => {
             search zone live.
           </Text>
 
-          {reports.length === 0 ? (
+          {saveError ? <Text accessibilityRole="alert">{saveError}</Text> : null}
+          {loading ? <Text>Loading reports…</Text> : null}
+          {loadError ? <TouchableOpacity onPress={() => void refreshReports()}><Text>Could not load reports. Tap to retry.</Text></TouchableOpacity> : null}
+          {!loading && !loadError && reports.length === 0 ? (
             <View style={styles.emptyCard}>
               <Text style={styles.emptyIcon}>🗂️</Text>
               <Text style={styles.emptyTitle}>You have no reports</Text>
@@ -51,21 +72,15 @@ const MyReports = () => {
                     <>
                       <TouchableOpacity
                         style={[styles.action, styles.resolve]}
-                        onPress={() => {
-                          resolveReport(report.id)
-                          tapSuccess()
-                          showToast('Marked as resolved')
-                        }}
+                        disabled={pending}
+                        onPress={() => update(report.id, false)}
                       >
                         <Text style={styles.resolveText}>Mark as resolved</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
                         style={[styles.action, styles.extend]}
-                        onPress={() => {
-                          extendReport(report.id)
-                          tapLight()
-                          showToast('Extended 24 hours')
-                        }}
+                        disabled={pending}
+                        onPress={() => update(report.id, true)}
                       >
                         <Text style={styles.extendText}>Extend 24h</Text>
                       </TouchableOpacity>

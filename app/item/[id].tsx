@@ -11,7 +11,7 @@ const CURRENT_USER = 'Matt Vu'
 const ItemDetail = () => {
   const { id } = useLocalSearchParams<{ id: string }>()
   const router = useRouter()
-  const { getReport, requestToJoin, approveRequest, declineRequest, requestsForReport } =
+  const { getReport, requestToJoin, approveRequest, declineRequest, requestsForReport, loading, loadError, refreshReports } =
     useReports()
 
   const report = getReport(id)
@@ -22,7 +22,8 @@ const ItemDetail = () => {
     return (
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.missing}>
-          <Text style={styles.missingText}>That report no longer exists.</Text>
+          <Text style={styles.missingText}>{loading ? 'Loading report…' : loadError ? 'Could not load this report.' : 'That report no longer exists.'}</Text>
+          {loadError ? <TouchableOpacity onPress={() => void refreshReports()}><Text>Retry</Text></TouchableOpacity> : null}
           <TouchableOpacity onPress={() => router.back()}>
             <Text style={styles.back}>Go back</Text>
           </TouchableOpacity>

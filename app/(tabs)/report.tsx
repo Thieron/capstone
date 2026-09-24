@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   Image,
   ScrollView,
@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
 import * as ImagePicker from 'expo-image-picker'
 import { useReports } from '../../context/ReportsContext'
+import { reportError } from '../../lib/reports'
 import { useToast } from '../../context/ToastContext'
 import { tapSuccess, tapWarning } from '../../lib/haptics'
 import { colors, layout } from '../../theme/colors'
@@ -30,6 +31,9 @@ const ReportScreen = () => {
   const [description, setDescription] = useState('')
   const [location, setLocation] = useState('')
   const [imageUri, setImageUri] = useState<string | null>(null)
+  const [imageBase64, setImageBase64] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const submitting = useRef(false)
   const [error, setError] = useState('')
 
   // Image selection follows the Expo SDK 57 ImagePicker API
@@ -39,37 +43,52 @@ const ReportScreen = () => {
       mediaTypes: ['images'],
       allowsEditing: true,
       quality: 0.7,
+      base64: true,
     })
 
     if (!result.canceled) {
       setImageUri(result.assets[0].uri)
+      setImageBase64(result.assets[0].base64 ?? null)
       setError('')
     }
   }
 
-  const submitReport = () => {
+  const submitReport = async () => {
+    if (submitting.current) return
     if (!title.trim() || !description.trim()) {
       tapWarning()
       setError('Please add an item name and a description.')
       return
     }
 
-    addReport({
-      title: title.trim(),
-      description: description.trim(),
-      location: location.trim(),
-      imageUri,
-    })
-
-    tapSuccess()
-    showToast('Report posted')
-
-    setTitle('')
-    setDescription('')
-    setLocation('')
-    setImageUri(null)
+    submitting.current = true
+    setSaving(true)
     setError('')
-    router.push('/home')
+    try {
+      await addReport({
+        title: title.trim(),
+        description: description.trim(),
+        location: location.trim(),
+        imageUri,
+        imageBase64,
+      })
+
+      tapSuccess()
+      showToast('Report posted')
+
+      setTitle('')
+      setDescription('')
+      setLocation('')
+      setImageUri(null)
+      setError('')
+      setImageBase64(null)
+      router.push('/home')
+    } catch (error) {
+      setError(reportError(error))
+    } finally {
+      submitting.current = false
+      setSaving(false)
+    }
   }
 
   return (
@@ -84,7 +103,7 @@ const ReportScreen = () => {
           <View style={styles.card}>
             <TouchableOpacity
               style={[styles.imageBox, imageUri ? styles.imageBoxFilled : null]}
-              onPress={pickImage}
+              disabled={saving} onPress={pickImage}
             >
               {imageUri ? (
                 <Image source={{ uri: imageUri }} style={styles.image} resizeMode="cover" />
@@ -97,13 +116,13 @@ const ReportScreen = () => {
             </TouchableOpacity>
 
             {imageUri ? (
-              <TouchableOpacity onPress={() => setImageUri(null)}>
+              <TouchableOpacity disabled={saving} onPress={() => { setImageUri(null); setImageBase64(null) }}>
                 <Text style={styles.removePhoto}>Remove photo</Text>
               </TouchableOpacity>
             ) : null}
 
             <Text style={styles.label}>Item name</Text>
-            <TextInput
+            <TextInput editable={!saving}
               style={styles.input}
               placeholder="Black AirPods case"
               placeholderTextColor={colors.faint}
@@ -112,7 +131,7 @@ const ReportScreen = () => {
             />
 
             <Text style={styles.label}>Description</Text>
-            <TextInput
+            <TextInput editable={!saving}
               style={[styles.input, styles.multiline]}
               placeholder="Color, brand, stickers, anything distinctive"
               placeholderTextColor={colors.faint}
@@ -122,7 +141,7 @@ const ReportScreen = () => {
             />
 
             <Text style={styles.label}>Last known location</Text>
-            <TextInput
+            <TextInput editable={!saving}
               style={styles.input}
               placeholder="Rice Hall, second floor lounge"
               placeholderTextColor={colors.faint}
@@ -132,8 +151,8 @@ const ReportScreen = () => {
 
             {error ? <Text style={styles.error}>{error}</Text> : null}
 
-            <TouchableOpacity style={styles.button} onPress={submitReport}>
-              <Text style={styles.buttonText}>Post Report</Text>
+            <TouchableOpacity style={styles.button} disabled={saving} onPress={submitReport}>
+              <Text style={styles.buttonText}>{saving ? 'Saving…' : 'Post Report'}</Text>
             </TouchableOpacity>
           </View>
 

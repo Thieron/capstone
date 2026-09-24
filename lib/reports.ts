@@ -1,0 +1,53 @@
+import { supabase } from './supabase'
+import { toByteArray } from 'base64-js'
+
+export type ReportRow = {
+  id: string
+  owner_id: string
+  title: string
+  description: string
+  location: string
+  image_path: string | null
+  created_at: string
+  expires_at: string
+  status: 'active' | 'resolved'
+}
+
+export function toReport(row: ReportRow) {
+  return {
+    id: row.id,
+    ownerId: row.owner_id,
+    title: row.title,
+    description: row.description,
+    location: row.location,
+    imageUri: row.image_path
+      ? supabase.storage.from('report-photos').getPublicUrl(row.image_path).data.publicUrl
+      : null,
+    createdAt: new Date(row.created_at),
+    expiresAt: new Date(row.expires_at),
+    status: row.status,
+  }
+}
+
+export function reportError(error: unknown): string {
+  return error && typeof error === 'object' && 'message' in error
+    ? String(error.message)
+    : 'Unable to save changes. Please try again.'
+}
+
+export async function uploadReportPhoto(userId: string, base64: string) {
+  const bytes = toByteArray(base64)
+  if (bytes.length > 10485760) throw new Error('Choose a photo smaller than 10 MB.')
+  // Detect the encoded format rather than trusting the original file extension.
+  const format = bytes[0] === 0xff && bytes[1] === 0xd8 ? 'jpeg'
+    : bytes[0] === 0x89 && bytes[1] === 0x50 ? 'png'
+    : String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP' ? 'webp' : null
+  if (!format) throw new Error('Choose a JPEG, PNG, or WebP photo.')
+  const path = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2)}.${format}`
+  const { error } = await supabase.storage.from('report-photos').upload(path, new Uint8Array(bytes).buffer, {
+    contentType: `image/${format}`,
+    upsert: false,
+  })
+  if (error) throw error
+  return path
+}

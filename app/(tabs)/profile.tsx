@@ -25,7 +25,7 @@ const Profile = () => {
   const { guest } = useLocalSearchParams<{ guest?: string }>()
   const isGuest = guest === '1'
 
-  const { reports, requests } = useReports()
+  const { myReports: reports, requests } = useReports()
 
   const [name, setName] = useState(isGuest ? 'Guest' : 'User')
   const [draftName, setDraftName] = useState(isGuest ? 'Guest' : 'User')

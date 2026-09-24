@@ -8,7 +8,7 @@ import { colors, layout } from '../../theme/colors'
 // Active feed. Shows every lost item report that has not been resolved yet.
 const Feed = () => {
   const router = useRouter()
-  const { activeReports } = useReports()
+  const { activeReports, loading, loadError, refreshReports } = useReports()
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -24,7 +24,9 @@ const Feed = () => {
             </View>
           </View>
 
-          {activeReports.length === 0 ? (
+          {loading ? <Text>Loading reports…</Text> : null}
+          {loadError ? <TouchableOpacity onPress={() => void refreshReports()}><Text>Could not load reports. Tap to retry.</Text></TouchableOpacity> : null}
+          {!loading && !loadError && activeReports.length === 0 ? (
             <View style={styles.emptyCard}>
               <Text style={styles.emptyIcon}>📭</Text>
               <Text style={styles.emptyTitle}>Nothing reported yet</Text>
