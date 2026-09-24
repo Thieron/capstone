@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Alert,
   Image,
@@ -27,11 +27,41 @@ const Profile = () => {
 
   const { reports, requests } = useReports()
 
-  const [name, setName] = useState(isGuest ? 'Guest' : 'Matt Vu')
-  const [draftName, setDraftName] = useState(isGuest ? 'Guest' : 'Matt Vu')
+  const [name, setName] = useState(isGuest ? 'Guest' : 'User')
+  const [draftName, setDraftName] = useState(isGuest ? 'Guest' : 'User')
   const [editing, setEditing] = useState(false)
   const [avatar, setAvatar] = useState<string | null>(null)
   const [signingOut, setSigningOut] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    let previousIdentity: string | undefined
+
+    // INITIAL_SESSION loads an existing login; later events handle account changes.
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return
+
+      const user = isGuest ? null : session?.user
+      const metadata = user?.user_metadata
+      const accountName = [metadata?.full_name, metadata?.name, user?.email]
+        .find((value): value is string => typeof value === 'string' && value.trim().length > 0)
+        ?.trim() ?? (isGuest ? 'Guest' : 'User')
+      const identity = JSON.stringify([user?.id ?? null, accountName])
+
+      // Token refreshes should not overwrite a name being edited locally.
+      if (identity === previousIdentity) return
+      previousIdentity = identity
+      setName(accountName)
+      setDraftName(accountName)
+      setEditing(false)
+      setAvatar(null)
+    })
+
+    return () => {
+      active = false
+      subscription.unsubscribe()
+    }
+  }, [isGuest])
 
   const posted = reports.length
   const resolved = reports.filter((r) => r.status === 'resolved').length
