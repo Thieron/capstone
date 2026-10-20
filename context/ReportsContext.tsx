@@ -10,6 +10,9 @@ export type Report = {
   location: string
   latitude: number | null
   longitude: number | null
+  building: string | null
+  floor: string | null
+  room: string | null
   imageUri: string | null
   createdAt: Date
   expiresAt: Date
@@ -31,6 +34,9 @@ type NewReportInput = {
   location: string
   latitude?: number | null
   longitude?: number | null
+  building?: string | null
+  floor?: string | null
+  room?: string | null
   imageUri: string | null
 }
 
@@ -120,6 +126,9 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
         location: input.location,
         latitude: input.latitude ?? null,
         longitude: input.longitude ?? null,
+        building: input.building?.trim() || null,
+        floor: input.floor?.trim() || null,
+        room: input.room?.trim() || null,
         image_path: imagePath,
       }).select().single()
       if (error) throw error

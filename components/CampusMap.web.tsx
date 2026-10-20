@@ -2,7 +2,7 @@
 // @ts-ignore -- Leaflet's stylesheet (tile/popup layout). Metro bundles it; TS just has no types for CSS.
 import 'leaflet/dist/leaflet.css';
 import type { LatLngBoundsExpression } from 'leaflet';
-import { Circle, CircleMarker, MapContainer, Popup, TileLayer } from 'react-leaflet';
+import { Circle, CircleMarker, MapContainer, Popup, TileLayer, useMapEvents } from 'react-leaflet';
 import {
     CampusMapProps,
     MAX_ZOOM,
@@ -10,6 +10,8 @@ import {
     SEARCH_RADIUS_M,
     UVA_BOUNDS,
     UVA_CENTER,
+    Coordinate,
+    isOnGrounds,
 } from '../lib/campus';
 
 const bounds: LatLngBoundsExpression = [
@@ -17,7 +19,24 @@ const bounds: LatLngBoundsExpression = [
     [UVA_BOUNDS.north, UVA_BOUNDS.east],
 ];
 
-export default function CampusMap({ pins, radiusMeters = SEARCH_RADIUS_M, onPinPress }: CampusMapProps) {
+// Leaflet only exposes clicks through a hook used inside MapContainer.
+function ClickToPlace({ onMapPress }: { onMapPress: (coord: Coordinate) => void }) {
+    useMapEvents({
+        click: (e) => {
+            const coord = { latitude: e.latlng.lat, longitude: e.latlng.lng };
+            if (isOnGrounds(coord)) onMapPress(coord);
+        },
+    });
+    return null;
+}
+
+export default function CampusMap({
+    pins,
+    radiusMeters = SEARCH_RADIUS_M,
+    onPinPress,
+    selected,
+    onMapPress,
+}: CampusMapProps) {
     return (
         <MapContainer
             center={[UVA_CENTER.latitude, UVA_CENTER.longitude]}
@@ -58,6 +77,23 @@ export default function CampusMap({ pins, radiusMeters = SEARCH_RADIUS_M, onPinP
                     </Popup>
                 </CircleMarker>
             ))}
+
+            {onMapPress ? <ClickToPlace onMapPress={onMapPress} /> : null}
+
+            {selected ? (
+                <>
+                    <Circle
+                        center={[selected.latitude, selected.longitude]}
+                        radius={radiusMeters}
+                        pathOptions={{ color: '#3b82f6', weight: 2, fillOpacity: 0.15 }}
+                    />
+                    <CircleMarker
+                        center={[selected.latitude, selected.longitude]}
+                        radius={9}
+                        pathOptions={{ color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 }}
+                    />
+                </>
+            ) : null}
         </MapContainer>
     );
 }

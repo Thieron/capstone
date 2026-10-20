@@ -11,7 +11,9 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
 import * as ImagePicker from 'expo-image-picker'
+import CampusMap from '../../components/CampusMap'
 import { useReports } from '../../context/ReportsContext'
+import type { Coordinate } from '../../lib/campus'
 import { reportError } from '../../lib/reports'
 import { useToast } from '../../context/ToastContext'
 import { tapSuccess, tapWarning } from '../../lib/haptics'
@@ -21,6 +23,8 @@ import { colors, layout } from '../../theme/colors'
 // Description: Lost item report creation screen
 // AI Use: Generated with Claude on 2026-09-21, updated 2026-09-23 to write
 // into the shared reports context and confirm posting with a toast.
+// Updated with Claude on 2026-10-20 to add a tap-to-place map pin and
+// optional building, floor, and room fields.
 
 const ReportScreen = () => {
   const router = useRouter()
@@ -30,6 +34,10 @@ const ReportScreen = () => {
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [location, setLocation] = useState('')
+  const [pin, setPin] = useState<Coordinate | null>(null)
+  const [building, setBuilding] = useState('')
+  const [floor, setFloor] = useState('')
+  const [room, setRoom] = useState('')
   const [imageUri, setImageUri] = useState<string | null>(null)
   const [imageBase64, setImageBase64] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -69,6 +77,11 @@ const ReportScreen = () => {
         title: title.trim(),
         description: description.trim(),
         location: location.trim(),
+        latitude: pin?.latitude ?? null,
+        longitude: pin?.longitude ?? null,
+        building,
+        floor,
+        room,
         imageUri,
         imageBase64,
       })
@@ -79,6 +92,10 @@ const ReportScreen = () => {
       setTitle('')
       setDescription('')
       setLocation('')
+      setPin(null)
+      setBuilding('')
+      setFloor('')
+      setRoom('')
       setImageUri(null)
       setError('')
       setImageBase64(null)
@@ -148,6 +165,56 @@ const ReportScreen = () => {
               value={location}
               onChangeText={setLocation}
             />
+
+            <Text style={styles.label}>Drop a pin where you lost it</Text>
+            <View style={styles.mapBox} pointerEvents={saving ? 'none' : 'auto'}>
+              <CampusMap pins={[]} selected={pin} onMapPress={setPin} />
+            </View>
+            <View style={styles.pinRow}>
+              <Text style={styles.pinHint}>
+                {pin ? 'Pin placed. Tap the map to move it.' : 'Tap anywhere on Central Grounds.'}
+              </Text>
+              {pin ? (
+                <TouchableOpacity disabled={saving} onPress={() => setPin(null)}>
+                  <Text style={styles.clearPin}>Clear pin</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+
+            <Text style={styles.label}>Building (optional)</Text>
+            <TextInput editable={!saving}
+              style={styles.input}
+              placeholder="Rice Hall"
+              placeholderTextColor={colors.faint}
+              value={building}
+              onChangeText={setBuilding}
+              maxLength={100}
+            />
+
+            <View style={styles.inlineRow}>
+              <View style={styles.inlineField}>
+                <Text style={styles.label}>Floor (optional)</Text>
+                <TextInput editable={!saving}
+                  style={styles.input}
+                  placeholder="2"
+                  placeholderTextColor={colors.faint}
+                  value={floor}
+                  onChangeText={setFloor}
+                  maxLength={20}
+                />
+              </View>
+              <View style={styles.inlineField}>
+                <Text style={styles.label}>Room (optional)</Text>
+                <TextInput editable={!saving}
+                  style={styles.input}
+                  placeholder="120"
+                  placeholderTextColor={colors.faint}
+                  value={room}
+                  onChangeText={setRoom}
+                  maxLength={20}
+                />
+              </View>
+            </View>
 
             {error ? <Text style={styles.error}>{error}</Text> : null}
 
@@ -238,6 +305,24 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   multiline: { height: 92, textAlignVertical: 'top' },
+  mapBox: {
+    height: 240,
+    borderRadius: layout.radius,
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: 'hidden',
+  },
+  pinRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 8,
+    marginBottom: 18,
+  },
+  pinHint: { fontSize: 13, color: colors.muted, flex: 1 },
+  clearPin: { color: colors.blue, fontSize: 13, fontWeight: '500' },
+  inlineRow: { flexDirection: 'row', gap: 12 },
+  inlineField: { flex: 1 },
   error: { color: colors.danger, fontSize: 13, marginBottom: 12, marginTop: -6 },
   button: {
     backgroundColor: colors.blue,

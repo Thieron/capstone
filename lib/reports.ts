@@ -9,6 +9,9 @@ export type ReportRow = {
   location: string
   latitude: number | null
   longitude: number | null
+  building: string | null
+  floor: string | null
+  room: string | null
   image_path: string | null
   created_at: string
   expires_at: string
@@ -24,6 +27,9 @@ export function toReport(row: ReportRow) {
     location: row.location,
     latitude: row.latitude ?? null,
     longitude: row.longitude ?? null,
+    building: row.building ?? null,
+    floor: row.floor ?? null,
+    room: row.room ?? null,
     imageUri: row.image_path
       ? supabase.storage.from('report-photos').getPublicUrl(row.image_path).data.publicUrl
       : null,

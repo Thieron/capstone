@@ -10,11 +10,18 @@ import {
     SEARCH_RADIUS_M,
     UVA_BOUNDS,
     UVA_CENTER,
+    isOnGrounds,
 } from '../lib/campus';
 
 const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max);
 
-export default function CampusMap({ pins, radiusMeters = SEARCH_RADIUS_M, onPinPress }: CampusMapProps) {
+export default function CampusMap({
+    pins,
+    radiusMeters = SEARCH_RADIUS_M,
+    onPinPress,
+    selected,
+    onMapPress,
+}: CampusMapProps) {
     const mapRef = useRef<MapView>(null);
 
     // Hard bounds on Google Maps (Android). iOS Apple Maps ignores this,
@@ -43,6 +50,10 @@ export default function CampusMap({ pins, radiusMeters = SEARCH_RADIUS_M, onPinP
             maxZoomLevel={MAX_ZOOM}
             onMapReady={handleMapReady}
             onRegionChangeComplete={handleRegionChangeComplete}
+            onPress={(e) => {
+                const coord = e.nativeEvent.coordinate;
+                if (onMapPress && isOnGrounds(coord)) onMapPress(coord);
+            }}
             showsPointsOfInterests={false}
             showsUserLocation={false} // flip on in Sprint 3 with expo-location permissions
             toolbarEnabled={false}
@@ -66,6 +77,17 @@ export default function CampusMap({ pins, radiusMeters = SEARCH_RADIUS_M, onPinP
                     onCalloutPress={() => onPinPress?.(pin)}
                 />
             ))}
+            {selected ? (
+                <>
+                    <Circle
+                        center={selected}
+                        radius={radiusMeters}
+                        strokeColor="rgba(59,130,246,0.8)"
+                        fillColor="rgba(59,130,246,0.15)"
+                    />
+                    <Marker coordinate={selected} pinColor="#2563eb" title="Lost here" />
+                </>
+            ) : null}
         </MapView>
     );
 }

@@ -23,8 +23,17 @@ export type MapPin = {
     longitude: number;
 };
 
+export type Coordinate = { latitude: number; longitude: number };
+
+export const isOnGrounds = ({ latitude, longitude }: Coordinate) =>
+    latitude >= UVA_BOUNDS.south && latitude <= UVA_BOUNDS.north &&
+    longitude >= UVA_BOUNDS.west && longitude <= UVA_BOUNDS.east;
+
 export type CampusMapProps = {
     pins: MapPin[];
     radiusMeters?: number;
     onPinPress?: (pin: MapPin) => void;
+    // Picker mode (Report screen): tap the map to place a pin.
+    selected?: Coordinate | null;
+    onMapPress?: (coord: Coordinate) => void;
 };
