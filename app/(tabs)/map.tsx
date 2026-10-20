@@ -1,12 +1,25 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import CampusMap from '../../components/CampusMap'
 import { useReports } from '../../context/ReportsContext'
+import type { MapPin } from '../../lib/campus'
 import { colors, layout } from '../../theme/colors'
 
 // Map placeholder. react-native-maps is not installed and does not run on web,
 // so this shows the intended layout until Sprint 3 wires up real GPS.
 const MapScreen = () => {
   const { activeReports } = useReports()
+  const pins: MapPin[] = activeReports.flatMap((report) =>
+    report.latitude != null && report.longitude != null
+      ? [{
+        id: report.id,
+        title: report.title,
+        subtitle: report.location || undefined,
+        latitude: report.latitude,
+        longitude: report.longitude,
+      }]
+      : []
+  )
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -14,23 +27,13 @@ const MapScreen = () => {
         <View style={styles.column}>
           <Text style={styles.heading}>Map</Text>
           <Text style={styles.subheading}>
-            Active search zones near you. Real GPS lands in Sprint 3.
+            Active search zones near you.
           </Text>
 
           <View style={styles.mapBox}>
-            <View style={styles.grid}>
-              {Array.from({ length: 36 }).map((_, i) => (
-                <View key={i} style={styles.gridCell} />
-              ))}
-            </View>
+            <CampusMap pins={pins} />
 
-            <View style={styles.radiusOuter}>
-              <View style={styles.radiusInner}>
-                <Text style={styles.pin}>📍</Text>
-              </View>
-            </View>
-
-            <View style={styles.mapLabel}>
+            <View style={styles.mapLabel} pointerEvents="none">
               <Text style={styles.mapLabelText}>Search radius 150m</Text>
             </View>
           </View>
@@ -60,6 +63,7 @@ const MapScreen = () => {
                   <Text style={styles.pinRowTitle}>{report.title}</Text>
                   <Text style={styles.pinRowMeta}>
                     {report.location || 'No location given'}
+                    {report.latitude == null ? ' · not on map' : ''}
                   </Text>
                 </View>
               </View>
@@ -80,7 +84,7 @@ const styles = StyleSheet.create({
   heading: { fontSize: 26, fontWeight: '700', color: colors.navy },
   subheading: { fontSize: 14, color: colors.muted, marginTop: 4, marginBottom: 20 },
   mapBox: {
-    height: 260,
+    height: 340,
     borderRadius: layout.radiusLg,
     backgroundColor: '#E9EEF6',
     borderWidth: 1,
@@ -89,43 +93,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  grid: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-  },
-  gridCell: {
-    width: '16.666%',
-    height: '16.666%',
-    borderWidth: 0.5,
-    borderColor: '#DCE3EE',
-  },
-  radiusOuter: {
-    width: 150,
-    height: 150,
-    borderRadius: 75,
-    backgroundColor: 'rgba(47,128,237,0.14)',
-    borderWidth: 2,
-    borderColor: 'rgba(47,128,237,0.4)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  radiusInner: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pin: { fontSize: 22 },
   mapLabel: {
     position: 'absolute',
     bottom: 12,
+    zIndex: 1000, // above Leaflet's map panes on web
     backgroundColor: colors.surface,
     borderRadius: 8,
     paddingHorizontal: 10,

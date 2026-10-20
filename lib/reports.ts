@@ -7,6 +7,8 @@ export type ReportRow = {
   title: string
   description: string
   location: string
+  latitude: number | null
+  longitude: number | null
   image_path: string | null
   created_at: string
   expires_at: string
@@ -20,6 +22,8 @@ export function toReport(row: ReportRow) {
     title: row.title,
     description: row.description,
     location: row.location,
+    latitude: row.latitude ?? null,
+    longitude: row.longitude ?? null,
     imageUri: row.image_path
       ? supabase.storage.from('report-photos').getPublicUrl(row.image_path).data.publicUrl
       : null,
@@ -41,7 +45,7 @@ export async function uploadReportPhoto(userId: string, base64: string) {
   // Detect the encoded format rather than trusting the original file extension.
   const format = bytes[0] === 0xff && bytes[1] === 0xd8 ? 'jpeg'
     : bytes[0] === 0x89 && bytes[1] === 0x50 ? 'png'
-    : String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP' ? 'webp' : null
+      : String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP' ? 'webp' : null
   if (!format) throw new Error('Choose a JPEG, PNG, or WebP photo.')
   const path = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2)}.${format}`
   const { error } = await supabase.storage.from('report-photos').upload(path, new Uint8Array(bytes).buffer, {

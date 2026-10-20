@@ -8,6 +8,8 @@ export type Report = {
   title: string
   description: string
   location: string
+  latitude: number | null
+  longitude: number | null
   imageUri: string | null
   createdAt: Date
   expiresAt: Date
@@ -27,6 +29,8 @@ type NewReportInput = {
   title: string
   description: string
   location: string
+  latitude?: number | null
+  longitude?: number | null
   imageUri: string | null
 }
 
@@ -114,6 +118,8 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
         title: input.title,
         description: input.description,
         location: input.location,
+        latitude: input.latitude ?? null,
+        longitude: input.longitude ?? null,
         image_path: imagePath,
       }).select().single()
       if (error) throw error
@@ -123,7 +129,7 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
         await refreshReports()
       }
     } catch (error) {
-      if (imagePath) await supabase.storage.from('report-photos').remove([imagePath]).catch(() => {})
+      if (imagePath) await supabase.storage.from('report-photos').remove([imagePath]).catch(() => { })
       throw error
     }
   }
