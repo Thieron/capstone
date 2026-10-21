@@ -53,6 +53,10 @@ const ItemDetail = () => {
 
           <View style={styles.metaCard}>
             <View style={styles.metaRow}>
+              <Text style={styles.metaLabel}>Posted by</Text>
+              <Text style={styles.metaValue}>{report.ownerName}</Text>
+            </View>
+            <View style={styles.metaRow}>
               <Text style={styles.metaLabel}>Last seen</Text>
               <Text style={styles.metaValue}>{report.location || 'Not specified'}</Text>
             </View>
