@@ -35,3 +35,15 @@ Validation:
   and use a second account: the report should remain in the feed but should not
   appear in the second account's My Reports. Sign back into the first account
   and verify resolve/extend changes survive a reload.
+
+## Report submitter names
+
+Run `supabase/migrations/202610210001_report_owner_names.sql` once in the shared
+Supabase SQL Editor, then reload the app. This adds “Posted by” to report cards,
+backfills existing reports from their owners' account metadata, and automatically
+captures the name for new reports. It prefers `full_name`, then `name`, then
+`username`; missing names display “Unknown user” without exposing email addresses.
+The name is a snapshot at posting time. Local profile-name edits are not persisted
+and do not change this snapshot. Profile navigation is not implemented; `owner_id`
+is retained for future profile links. Until the migration is applied, cards safely
+show “Unknown user”.

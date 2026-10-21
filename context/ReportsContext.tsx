@@ -4,6 +4,7 @@ import { reportError, toReport, uploadReportPhoto } from '../lib/reports'
 
 export type Report = {
   ownerId: string
+  ownerName: string
   id: string
   title: string
   description: string
