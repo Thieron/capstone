@@ -50,6 +50,13 @@ export default function TabsLayout() {
           tabBarIcon: ({ color, size }) => <Ionicons name="folder-open" color={color} size={size} />,
         }}
       />
+        <Tabs.Screen
+        name="leaderboard"
+        options={{
+          title: 'Ranks',
+          tabBarIcon: ({ color, size }) => <Ionicons name="trophy" color={color} size={size} />,
+        }}
+      />
       <Tabs.Screen
         name="profile"
         options={{
