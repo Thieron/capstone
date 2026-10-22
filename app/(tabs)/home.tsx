@@ -2,9 +2,11 @@ import { useState } from 'react'
 import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
+import { Ionicons } from '@expo/vector-icons'
 import { useReports } from '../../context/ReportsContext'
 import ReportCard from '../../components/ReportCard'
 import { colors, layout } from '../../theme/colors'
+import { font } from '../../theme/type'
 
 // Active feed. Shows every lost item report that has not been resolved yet.
 const Feed = () => {
@@ -21,23 +23,29 @@ const Feed = () => {
     }
   }
 
+  const live = activeReports.filter((r) => r.expiresAt.getTime() > Date.now())
+
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <View style={styles.band}>
+        <View style={styles.bandInner}>
+          <View>
+            <Text style={styles.bandTitle}>Active searches</Text>
+            <Text style={styles.bandSub}>University of Virginia</Text>
+          </View>
+          <View style={styles.count}>
+            <Text style={styles.countText}>{live.length}</Text>
+          </View>
+        </View>
+      </View>
+
       <ScrollView
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.marker} />
+        }
       >
         <View style={styles.column}>
-          <View style={styles.header}>
-            <View>
-              <Text style={styles.heading}>Active Lost Items</Text>
-              <Text style={styles.subheading}>Reports near you on Grounds</Text>
-            </View>
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>{activeReports.length}</Text>
-            </View>
-          </View>
-
           {loading ? <Text style={styles.statusText}>Loading reports…</Text> : null}
 
           {loadError ? (
@@ -46,25 +54,25 @@ const Feed = () => {
             </TouchableOpacity>
           ) : null}
 
-          {!loading && !loadError && activeReports.length === 0 ? (
+          {!loading && !loadError && live.length === 0 ? (
             <View style={styles.emptyCard}>
-              <Text style={styles.emptyIcon}>📭</Text>
-              <Text style={styles.emptyTitle}>Nothing reported yet</Text>
+              <Ionicons name="location-outline" size={30} color={colors.inkSoft} />
+              <Text style={styles.emptyTitle}>No active searches</Text>
               <Text style={styles.emptyText}>
-                When someone nearby loses an item, it will show up here.
+                Lost something on Grounds? Drop a pin and people nearby get notified.
               </Text>
               <TouchableOpacity style={styles.emptyButton} onPress={() => router.push('/report')}>
-                <Text style={styles.emptyButtonText}>Report a Lost Item</Text>
+                <Text style={styles.emptyButtonText}>Report a lost item</Text>
               </TouchableOpacity>
             </View>
           ) : (
-            activeReports.map((report) => (
+            live.map((report) => (
               <TouchableOpacity
                 key={report.id}
                 activeOpacity={0.7}
                 onPress={() => router.push(`/item/${report.id}`)}
               >
-                <ReportCard report={report} />
+                <ReportCard report={report} showStatus />
               </TouchableOpacity>
             ))
           )}
@@ -77,62 +85,82 @@ const Feed = () => {
 export default Feed
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: colors.background },
+  safeArea: { flex: 1, backgroundColor: colors.ink },
+  band: {
+    backgroundColor: colors.ink,
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 22,
+  },
+  bandInner: {
+    width: '100%',
+    maxWidth: layout.maxWidth,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  bandTitle: {
+    ...font.bold,
+    fontSize: 25,
+    color: colors.surface,
+    letterSpacing: -0.5,
+  },
+  bandSub: {
+    ...font.medium,
+    fontSize: 13,
+    color: '#9AA3BA',
+    marginTop: 2,
+  },
+  count: {
+    backgroundColor: colors.marker,
+    borderRadius: 8,
+    minWidth: 34,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    alignItems: 'center',
+  },
+  countText: { ...font.bold, fontSize: 15, color: colors.surface },
   scroll: {
     alignItems: 'center',
-    paddingTop: 24,
+    paddingTop: 18,
     paddingBottom: 110,
     paddingHorizontal: 16,
+    backgroundColor: colors.background,
+    flexGrow: 1,
   },
   column: { width: '100%', maxWidth: layout.maxWidth },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    marginBottom: 20,
-  },
-  heading: { fontSize: 26, fontWeight: '700', color: colors.navy },
-  subheading: { fontSize: 14, color: colors.muted, marginTop: 4 },
-  badge: {
-    backgroundColor: colors.blueSoft,
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    marginTop: 6,
-  },
-  badgeText: { color: colors.blue, fontSize: 13, fontWeight: '700' },
-  statusText: { fontSize: 14, color: colors.muted },
+  statusText: { ...font.regular, fontSize: 14, color: colors.inkMid },
   errorCard: {
-    backgroundColor: '#FAE9E7',
+    backgroundColor: colors.alertSoft,
     borderRadius: layout.radius,
     padding: 14,
   },
-  errorText: { fontSize: 14, color: colors.danger, fontWeight: '600' },
+  errorText: { ...font.semibold, fontSize: 14, color: colors.alert },
   emptyCard: {
     backgroundColor: colors.surface,
     borderRadius: layout.radiusLg,
     borderWidth: 1,
     borderColor: colors.border,
-    borderStyle: 'dashed',
-    paddingVertical: 36,
-    paddingHorizontal: 24,
+    paddingVertical: 40,
+    paddingHorizontal: 28,
     alignItems: 'center',
   },
-  emptyIcon: { fontSize: 32, marginBottom: 12 },
-  emptyTitle: { fontSize: 16, fontWeight: '600', color: colors.navy },
+  emptyTitle: { ...font.semibold, fontSize: 17, color: colors.ink, marginTop: 14 },
   emptyText: {
+    ...font.regular,
     fontSize: 14,
-    color: colors.muted,
+    color: colors.inkMid,
     textAlign: 'center',
     marginTop: 6,
     lineHeight: 20,
   },
   emptyButton: {
-    backgroundColor: colors.blue,
-    borderRadius: 10,
-    paddingVertical: 12,
-    paddingHorizontal: 22,
-    marginTop: 20,
+    backgroundColor: colors.marker,
+    borderRadius: 9,
+    paddingVertical: 13,
+    paddingHorizontal: 24,
+    marginTop: 22,
   },
-  emptyButtonText: { color: '#FFFFFF', fontSize: 15, fontWeight: '600' },
+  emptyButtonText: { ...font.semibold, fontSize: 15, color: colors.surface },
 })

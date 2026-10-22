@@ -1,8 +1,10 @@
 import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useLocalSearchParams, useRouter } from 'expo-router'
+import { Ionicons } from '@expo/vector-icons'
 import { useReports } from '../../context/ReportsContext'
 import { colors, layout } from '../../theme/colors'
+import { font } from '../../theme/type'
 
 // Detail view for a single lost item report.
 // Searchers request to join here, owners approve or decline.
@@ -11,8 +13,16 @@ const CURRENT_USER = 'Matt Vu'
 const ItemDetail = () => {
   const { id } = useLocalSearchParams<{ id: string }>()
   const router = useRouter()
-  const { getReport, requestToJoin, approveRequest, declineRequest, requestsForReport, loading, loadError, refreshReports } =
-    useReports()
+  const {
+    getReport,
+    requestToJoin,
+    approveRequest,
+    declineRequest,
+    requestsForReport,
+    loading,
+    loadError,
+    refreshReports,
+  } = useReports()
 
   const report = getReport(id)
   const requests = report ? requestsForReport(report.id) : []
@@ -22,8 +32,19 @@ const ItemDetail = () => {
     return (
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.missing}>
-          <Text style={styles.missingText}>{loading ? 'Loading report…' : loadError ? 'Could not load this report.' : 'That report no longer exists.'}</Text>
-          {loadError ? <TouchableOpacity onPress={() => void refreshReports()}><Text>Retry</Text></TouchableOpacity> : null}
+          <Ionicons name="help-circle-outline" size={32} color={colors.inkSoft} />
+          <Text style={styles.missingText}>
+            {loading
+              ? 'Loading report…'
+              : loadError
+                ? 'Could not load this report.'
+                : 'That report no longer exists.'}
+          </Text>
+          {loadError ? (
+            <TouchableOpacity style={styles.retry} onPress={() => void refreshReports()}>
+              <Text style={styles.retryText}>Try again</Text>
+            </TouchableOpacity>
+          ) : null}
           <TouchableOpacity onPress={() => router.back()}>
             <Text style={styles.back}>Go back</Text>
           </TouchableOpacity>
@@ -32,18 +53,28 @@ const ItemDetail = () => {
     )
   }
 
+  const place = [report.building, report.floor && `Floor ${report.floor}`, report.room]
+    .filter(Boolean)
+    .join(', ')
+
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <View style={styles.band}>
+        <View style={styles.bandInner}>
+          <TouchableOpacity style={styles.backRow} onPress={() => router.back()}>
+            <Ionicons name="chevron-back" size={18} color="#9AA3BA" />
+            <Text style={styles.backText}>Back</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.column}>
-          <TouchableOpacity onPress={() => router.back()}>
-            <Text style={styles.back}>← Back</Text>
-          </TouchableOpacity>
-
           {report.imageUri ? (
             <Image source={{ uri: report.imageUri }} style={styles.hero} resizeMode="cover" />
           ) : (
             <View style={[styles.hero, styles.heroEmpty]}>
+              <Ionicons name="image-outline" size={28} color={colors.inkSoft} />
               <Text style={styles.heroEmptyText}>No photo</Text>
             </View>
           )}
@@ -56,6 +87,16 @@ const ItemDetail = () => {
               <Text style={styles.metaLabel}>Last seen</Text>
               <Text style={styles.metaValue}>{report.location || 'Not specified'}</Text>
             </View>
+            {place ? (
+              <>
+                <View style={styles.divider} />
+                <View style={styles.metaRow}>
+                  <Text style={styles.metaLabel}>Indoors</Text>
+                  <Text style={styles.metaValue}>{place}</Text>
+                </View>
+              </>
+            ) : null}
+            <View style={styles.divider} />
             <View style={styles.metaRow}>
               <Text style={styles.metaLabel}>Posted</Text>
               <Text style={styles.metaValue}>
@@ -67,22 +108,29 @@ const ItemDetail = () => {
                 })}
               </Text>
             </View>
+            <View style={styles.divider} />
             <View style={styles.metaRow}>
               <Text style={styles.metaLabel}>Status</Text>
-              <Text style={styles.metaValue}>
-                {report.status === 'active' ? 'Active search' : 'Resolved'}
+              <Text style={[styles.metaValue, styles.metaStatus]}>
+                {report.status === 'active' ? 'Searching' : 'Recovered'}
               </Text>
             </View>
           </View>
 
           {mine ? (
-            <View style={[styles.banner, mine.status === 'approved' ? styles.bannerOk : null]}>
+            <View
+              style={[
+                styles.banner,
+                mine.status === 'approved' ? styles.bannerOk : null,
+                mine.status === 'declined' ? styles.bannerNo : null,
+              ]}
+            >
               <Text style={styles.bannerText}>
                 {mine.status === 'pending'
                   ? 'Request sent. Waiting for the owner to approve.'
                   : mine.status === 'approved'
-                  ? 'You are in this search. You can message the owner.'
-                  : 'The owner declined this request.'}
+                    ? 'You are in this search. You can message the owner.'
+                    : 'The owner declined this request.'}
               </Text>
             </View>
           ) : (
@@ -90,13 +138,13 @@ const ItemDetail = () => {
               style={styles.joinButton}
               onPress={() => requestToJoin(report.id, CURRENT_USER)}
             >
-              <Text style={styles.joinButtonText}>Request to join this search</Text>
+              <Text style={styles.joinButtonText}>Join this search</Text>
             </TouchableOpacity>
           )}
 
           <Text style={styles.sectionHeading}>Search requests ({requests.length})</Text>
           <Text style={styles.sectionNote}>
-            Visible to the report owner. Approve someone to let them join.
+            Only the person who posted this can approve people.
           </Text>
 
           {requests.length === 0 ? (
@@ -110,7 +158,7 @@ const ItemDetail = () => {
                       {q.requesterName.charAt(0).toUpperCase()}
                     </Text>
                   </View>
-                  <View style={{ flex: 1 }}>
+                  <View style={styles.requestBody}>
                     <Text style={styles.requestName}>{q.requesterName}</Text>
                     <Text style={styles.requestMeta}>
                       {q.status === 'pending' ? 'Awaiting approval' : q.status}
@@ -146,82 +194,128 @@ const ItemDetail = () => {
 export default ItemDetail
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: colors.background },
-  scroll: { alignItems: 'center', paddingVertical: 24, paddingHorizontal: 16 },
+  safeArea: { flex: 1, backgroundColor: colors.ink },
+  band: {
+    backgroundColor: colors.ink,
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingTop: 6,
+    paddingBottom: 14,
+  },
+  bandInner: { width: '100%', maxWidth: layout.maxWidth },
+  backRow: { flexDirection: 'row', alignItems: 'center', gap: 2, alignSelf: 'flex-start' },
+  backText: { ...font.medium, fontSize: 15, color: '#9AA3BA' },
+  scroll: {
+    alignItems: 'center',
+    paddingTop: 18,
+    paddingBottom: 60,
+    paddingHorizontal: 16,
+    backgroundColor: colors.background,
+    flexGrow: 1,
+  },
   column: { width: '100%', maxWidth: layout.maxWidth },
   missing: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
-  missingText: { fontSize: 15, color: colors.muted },
-  back: { color: colors.muted, fontSize: 14, fontWeight: '500', marginBottom: 14 },
+  missingText: { ...font.regular, fontSize: 15, color: colors.surface },
+  retry: {
+    backgroundColor: colors.marker,
+    borderRadius: 8,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+  },
+  retryText: { ...font.semibold, fontSize: 14, color: colors.surface },
+  back: { ...font.medium, fontSize: 14, color: '#9AA3BA' },
   hero: {
     width: '100%',
     height: 220,
     borderRadius: layout.radiusLg,
-    backgroundColor: '#EEF1F6',
+    backgroundColor: colors.surface,
   },
-  heroEmpty: { alignItems: 'center', justifyContent: 'center' },
-  heroEmptyText: { color: colors.faint, fontSize: 14 },
-  title: { fontSize: 26, fontWeight: '700', color: colors.navy, marginTop: 18 },
-  description: { fontSize: 15, color: '#4B5160', marginTop: 8, lineHeight: 22 },
+  heroEmpty: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  heroEmptyText: { ...font.medium, color: colors.inkSoft, fontSize: 13 },
+  title: { ...font.bold, fontSize: 26, color: colors.ink, marginTop: 18, letterSpacing: -0.6 },
+  description: { ...font.regular, fontSize: 15, color: colors.inkMid, marginTop: 8, lineHeight: 22 },
   metaCard: {
     backgroundColor: colors.surface,
     borderRadius: layout.radius,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: 16,
+    paddingHorizontal: 16,
     marginTop: 18,
-    gap: 12,
   },
-  metaRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 16 },
-  metaLabel: { fontSize: 13, color: colors.faint, fontWeight: '600' },
-  metaValue: { fontSize: 13, color: colors.navy, flexShrink: 1, textAlign: 'right' },
+  metaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 13,
+    gap: 16,
+  },
+  metaLabel: { ...font.medium, fontSize: 13, color: colors.inkSoft },
+  metaValue: { ...font.regular, fontSize: 13, color: colors.ink, flexShrink: 1, textAlign: 'right' },
+  metaStatus: { ...font.semibold, color: colors.marker },
+  divider: { height: 1, backgroundColor: colors.border },
   joinButton: {
-    backgroundColor: colors.blue,
-    borderRadius: 10,
+    backgroundColor: colors.marker,
+    borderRadius: 9,
     paddingVertical: 15,
     alignItems: 'center',
     marginTop: 18,
   },
-  joinButtonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },
+  joinButtonText: { ...font.semibold, color: colors.surface, fontSize: 16 },
   banner: {
-    backgroundColor: colors.blueSoft,
-    borderRadius: 10,
+    backgroundColor: colors.markerSoft,
+    borderRadius: 9,
     padding: 14,
     marginTop: 18,
   },
-  bannerOk: { backgroundColor: colors.greenSoft },
-  bannerText: { fontSize: 13, color: colors.navy, lineHeight: 19 },
+  bannerOk: { backgroundColor: colors.recoveredSoft },
+  bannerNo: { backgroundColor: colors.alertSoft },
+  bannerText: { ...font.medium, fontSize: 13, color: colors.ink, lineHeight: 19 },
   sectionHeading: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: colors.navy,
-    marginTop: 30,
+    ...font.bold,
+    fontSize: 13,
+    color: colors.inkSoft,
+    letterSpacing: 0.4,
+    marginTop: 28,
   },
-  sectionNote: { fontSize: 13, color: colors.faint, marginTop: 4, marginBottom: 14 },
-  empty: { fontSize: 14, color: colors.muted },
+  sectionNote: { ...font.regular, fontSize: 13, color: colors.inkSoft, marginTop: 4, marginBottom: 12 },
+  empty: { ...font.regular, fontSize: 14, color: colors.inkMid },
   requestCard: {
     backgroundColor: colors.surface,
     borderRadius: layout.radius,
     borderWidth: 1,
     borderColor: colors.border,
     padding: 14,
-    marginBottom: 10,
+    marginBottom: 9,
   },
   requestTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   avatar: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: colors.blueSoft,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.markerSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { color: colors.blue, fontWeight: '700', fontSize: 15 },
-  requestName: { fontSize: 15, fontWeight: '600', color: colors.navy },
-  requestMeta: { fontSize: 12, color: colors.faint, marginTop: 2, textTransform: 'capitalize' },
+  avatarText: { ...font.bold, color: colors.marker, fontSize: 15 },
+  requestBody: { flex: 1 },
+  requestName: { ...font.semibold, fontSize: 15, color: colors.ink },
+  requestMeta: {
+    ...font.regular,
+    fontSize: 12,
+    color: colors.inkSoft,
+    marginTop: 2,
+    textTransform: 'capitalize',
+  },
   requestActions: { flexDirection: 'row', gap: 10, marginTop: 12 },
-  action: { flex: 1, borderRadius: 9, paddingVertical: 10, alignItems: 'center' },
-  approve: { backgroundColor: colors.greenSoft },
-  approveText: { color: colors.green, fontSize: 13, fontWeight: '700' },
-  decline: { backgroundColor: '#FAE9E7' },
-  declineText: { color: colors.danger, fontSize: 13, fontWeight: '700' },
+  action: { flex: 1, borderRadius: 8, paddingVertical: 11, alignItems: 'center' },
+  approve: { backgroundColor: colors.recoveredSoft },
+  approveText: { ...font.bold, fontSize: 13, color: colors.recovered },
+  decline: { backgroundColor: colors.alertSoft },
+  declineText: { ...font.bold, fontSize: 13, color: colors.alert },
 })

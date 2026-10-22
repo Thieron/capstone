@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { Ionicons } from '@expo/vector-icons'
 import { supabase } from '../../lib/supabase'
 import { useReports } from '../../context/ReportsContext'
 import { buildLeaderboard, displayNameFor } from '../../lib/xp'
 import { colors, layout } from '../../theme/colors'
+import { font } from '../../theme/type'
 
 // Ranks users by XP earned from posting and recovering items.
 const Leaderboard = () => {
@@ -35,35 +37,44 @@ const Leaderboard = () => {
   const rows = buildLeaderboard(reports)
   const myRow = rows.find((r) => r.ownerId === userId)
 
-  const medal = (rank: number) =>
-    rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `${rank}`
-
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <View style={styles.band}>
+        <View style={styles.bandInner}>
+          <Text style={styles.bandTitle}>Ranks</Text>
+          <Text style={styles.bandSub}>XP from posting and recovering items</Text>
+        </View>
+      </View>
+
       <ScrollView
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.marker} />
+        }
       >
         <View style={styles.column}>
-          <Text style={styles.heading}>Leaderboard</Text>
-          <Text style={styles.subheading}>
-            Earn XP by posting reports and recovering lost items.
-          </Text>
-
           {myRow ? (
             <View style={styles.myCard}>
-              <Text style={styles.myRank}>Rank {myRow.rank}</Text>
-              <Text style={styles.myXp}>{myRow.xp} XP</Text>
-              <Text style={styles.myLevel}>
-                Level {myRow.level} · {myRow.xpToNextLevel} XP to level {myRow.level + 1}
-              </Text>
+              <View style={styles.myTop}>
+                <View>
+                  <Text style={styles.myLabel}>Rank {myRow.rank}</Text>
+                  <Text style={styles.myXp}>{myRow.xp} XP</Text>
+                </View>
+                <View style={styles.levelBadge}>
+                  <Text style={styles.levelBadgeText}>Level {myRow.level}</Text>
+                </View>
+              </View>
+
               <View style={styles.barTrack}>
                 <View style={[styles.barFill, { width: `${myRow.xpIntoLevel}%` }]} />
               </View>
+              <Text style={styles.myLabel}>
+                {myRow.xpToNextLevel} XP to level {myRow.level + 1}
+              </Text>
             </View>
           ) : (
             <View style={styles.myCard}>
-              <Text style={styles.myLevel}>
+              <Text style={styles.myLabel}>
                 Post your first report to join the leaderboard.
               </Text>
             </View>
@@ -72,31 +83,41 @@ const Leaderboard = () => {
           <Text style={styles.sectionHeading}>Top searchers</Text>
 
           {rows.length === 0 ? (
-            <Text style={styles.empty}>No reports posted yet.</Text>
+            <View style={styles.emptyCard}>
+              <Ionicons name="trophy-outline" size={28} color={colors.inkSoft} />
+              <Text style={styles.emptyTitle}>No one ranked yet</Text>
+              <Text style={styles.emptyText}>
+                Rankings appear once people start posting reports.
+              </Text>
+            </View>
           ) : (
             rows.map((row) => {
               const isMe = row.ownerId === userId
+              const podium = row.rank <= 3
               return (
                 <View key={row.ownerId} style={[styles.row, isMe && styles.rowMe]}>
-                  <Text style={styles.rank}>{medal(row.rank)}</Text>
+                  <View style={[styles.rankChip, podium && styles.rankChipPodium]}>
+                    <Text style={[styles.rankText, podium && styles.rankTextPodium]}>
+                      {row.rank}
+                    </Text>
+                  </View>
                   <View style={styles.rowBody}>
-                    <Text style={[styles.rowName, isMe && styles.rowNameMe]}>
+                    <Text style={[styles.rowName, isMe && styles.rowNameMe]} numberOfLines={1}>
                       {displayNameFor(row.ownerId, userId)}
                     </Text>
                     <Text style={styles.rowMeta}>
                       {row.posted} posted · {row.recovered} recovered
                     </Text>
                   </View>
-                  <View style={styles.xpPill}>
-                    <Text style={styles.xpPillText}>{row.xp} XP</Text>
-                  </View>
+                  <Text style={styles.rowXp}>{row.xp}</Text>
+                  <Text style={styles.rowXpUnit}>XP</Text>
                 </View>
               )
             })
           )}
 
           <Text style={styles.note}>
-            Other users show as a short account tag until we add a profiles table.
+            Other people show as a short account tag until profiles are added.
           </Text>
         </View>
       </ScrollView>
@@ -107,40 +128,82 @@ const Leaderboard = () => {
 export default Leaderboard
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: colors.background },
+  safeArea: { flex: 1, backgroundColor: colors.ink },
+  band: {
+    backgroundColor: colors.ink,
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 22,
+  },
+  bandInner: { width: '100%', maxWidth: layout.maxWidth },
+  bandTitle: { ...font.bold, fontSize: 25, color: colors.surface, letterSpacing: -0.5 },
+  bandSub: { ...font.medium, fontSize: 13, color: '#9AA3BA', marginTop: 2 },
   scroll: {
     alignItems: 'center',
-    paddingTop: 24,
+    paddingTop: 18,
     paddingBottom: 110,
     paddingHorizontal: 16,
+    backgroundColor: colors.background,
+    flexGrow: 1,
   },
   column: { width: '100%', maxWidth: layout.maxWidth },
-  heading: { fontSize: 26, fontWeight: '700', color: colors.navy },
-  subheading: { fontSize: 14, color: colors.muted, marginTop: 4, marginBottom: 20 },
   myCard: {
-    backgroundColor: colors.navy,
+    backgroundColor: colors.surface,
     borderRadius: layout.radiusLg,
+    borderWidth: 1,
+    borderColor: colors.border,
     padding: 20,
   },
-  myRank: { color: '#AEB9D4', fontSize: 13, fontWeight: '600' },
-  myXp: { color: '#FFFFFF', fontSize: 34, fontWeight: '700', marginTop: 2 },
-  myLevel: { color: '#AEB9D4', fontSize: 13, marginTop: 4 },
+  myTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+  },
+  myLabel: { ...font.medium, fontSize: 13, color: colors.inkSoft },
+  myXp: { ...font.bold, fontSize: 36, color: colors.ink, letterSpacing: -1, marginTop: 2 },
+  levelBadge: {
+    backgroundColor: colors.markerSoft,
+    borderRadius: 7,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  levelBadgeText: { ...font.bold, fontSize: 12, color: colors.marker },
   barTrack: {
     height: 6,
     borderRadius: 3,
-    backgroundColor: 'rgba(255,255,255,0.18)',
-    marginTop: 14,
+    backgroundColor: colors.background,
+    marginTop: 16,
+    marginBottom: 8,
     overflow: 'hidden',
   },
-  barFill: { height: '100%', borderRadius: 3, backgroundColor: colors.blue },
+  barFill: { height: '100%', borderRadius: 3, backgroundColor: colors.marker },
   sectionHeading: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: colors.navy,
-    marginTop: 30,
-    marginBottom: 12,
+    ...font.bold,
+    fontSize: 13,
+    color: colors.inkSoft,
+    letterSpacing: 0.4,
+    marginTop: 26,
+    marginBottom: 10,
   },
-  empty: { fontSize: 14, color: colors.muted },
+  emptyCard: {
+    backgroundColor: colors.surface,
+    borderRadius: layout.radiusLg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingVertical: 32,
+    paddingHorizontal: 24,
+    alignItems: 'center',
+  },
+  emptyTitle: { ...font.semibold, fontSize: 16, color: colors.ink, marginTop: 12 },
+  emptyText: {
+    ...font.regular,
+    fontSize: 13,
+    color: colors.inkMid,
+    textAlign: 'center',
+    marginTop: 5,
+    lineHeight: 19,
+  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -148,22 +211,33 @@ const styles = StyleSheet.create({
     borderRadius: layout.radius,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: 14,
-    marginBottom: 10,
-    gap: 14,
+    padding: 13,
+    marginBottom: 9,
+    gap: 12,
   },
-  rowMe: { borderColor: colors.blue, backgroundColor: colors.blueSoft },
-  rank: { fontSize: 18, fontWeight: '700', color: colors.muted, width: 32 },
+  rowMe: { borderColor: colors.marker },
+  rankChip: {
+    width: 28,
+    height: 28,
+    borderRadius: 7,
+    backgroundColor: colors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rankChipPodium: { backgroundColor: colors.ink },
+  rankText: { ...font.bold, fontSize: 13, color: colors.inkMid },
+  rankTextPodium: { color: colors.surface },
   rowBody: { flex: 1 },
-  rowName: { fontSize: 15, fontWeight: '600', color: colors.navy },
-  rowNameMe: { color: colors.blue },
-  rowMeta: { fontSize: 12, color: colors.faint, marginTop: 2 },
-  xpPill: {
-    backgroundColor: colors.blueSoft,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+  rowName: { ...font.semibold, fontSize: 15, color: colors.ink },
+  rowNameMe: { color: colors.marker },
+  rowMeta: { ...font.regular, fontSize: 12, color: colors.inkSoft, marginTop: 2 },
+  rowXp: { ...font.bold, fontSize: 16, color: colors.ink },
+  rowXpUnit: { ...font.medium, fontSize: 11, color: colors.inkSoft, marginLeft: -8 },
+  note: {
+    ...font.regular,
+    fontSize: 12,
+    color: colors.inkSoft,
+    marginTop: 18,
+    lineHeight: 18,
   },
-  xpPillText: { fontSize: 12, fontWeight: '700', color: colors.blue },
-  note: { fontSize: 12, color: colors.faint, marginTop: 20, lineHeight: 18 },
 })

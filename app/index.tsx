@@ -2,13 +2,15 @@ import { useEffect } from 'react'
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
+import { Ionicons } from '@expo/vector-icons'
 import { supabase } from '../lib/supabase'
 import Auth from '../components/Auth'
 import { colors, layout } from '../theme/colors'
+import { font } from '../theme/type'
 
 // AI Citation
 // Description: Boilerplate mobile application login screen
-// AI Use: Generated with Claude Code on 2026-09-20, restyled 2026-09-23.
+// AI Use: Generated with Claude Code on 2026-09-20, restyled 2026-10-21.
 
 const Login = () => {
   const router = useRouter()
@@ -43,10 +45,12 @@ const Login = () => {
         <View style={styles.column}>
           <View style={styles.brand}>
             <View style={styles.mark}>
-              <Text style={styles.markText}>📍</Text>
+              <Ionicons name="location" size={28} color={colors.surface} />
             </View>
             <Text style={styles.title}>PinIt</Text>
-            <Text style={styles.tagline}>Pin it. Find it.</Text>
+            <Text style={styles.tagline}>
+              Drop a pin where you lost it. People nearby get notified.
+            </Text>
           </View>
 
           <View style={styles.card}>
@@ -57,7 +61,7 @@ const Login = () => {
           </View>
 
           <TouchableOpacity onPress={handleGuestContinue} style={styles.guest}>
-            <Text style={styles.guestText}>Continue as guest</Text>
+            <Text style={styles.guestText}>Browse without signing in</Text>
           </TouchableOpacity>
 
           <Text style={styles.footnote}>
@@ -72,68 +76,60 @@ const Login = () => {
 export default Login
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: colors.background },
+  safeArea: { flex: 1, backgroundColor: colors.ink },
   scroll: {
     flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 32,
+    paddingVertical: 40,
     paddingHorizontal: 20,
   },
-  column: { width: '100%', maxWidth: 420 },
-  brand: { alignItems: 'center', marginBottom: 28 },
+  column: { width: '100%', maxWidth: 400 },
+  brand: { alignItems: 'center', marginBottom: 30 },
   mark: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: colors.blueSoft,
+    width: 60,
+    height: 60,
+    borderRadius: 17,
+    backgroundColor: colors.marker,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 16,
+    marginBottom: 18,
   },
-  markText: { fontSize: 32 },
-  title: { fontSize: 42, fontWeight: '700', color: colors.navy, letterSpacing: -0.5 },
-  tagline: { fontSize: 15, color: colors.muted, marginTop: 6 },
+  title: {
+    ...font.bold,
+    fontSize: 42,
+    color: colors.surface,
+    letterSpacing: -1.2,
+  },
+  tagline: {
+    ...font.regular,
+    fontSize: 15,
+    color: '#9AA3BA',
+    marginTop: 8,
+    textAlign: 'center',
+    lineHeight: 21,
+    maxWidth: 290,
+  },
   card: {
     backgroundColor: colors.surface,
     borderRadius: layout.radiusLg,
-    borderWidth: 1,
-    borderColor: colors.border,
     paddingHorizontal: 20,
     paddingTop: 22,
     paddingBottom: 20,
   },
-  cardHeading: { fontSize: 19, fontWeight: '700', color: colors.navy },
-  cardSub: { fontSize: 13, color: colors.muted, marginTop: 4 },
-  divider: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginTop: 20,
-    marginBottom: 16,
-  },
-  line: { flex: 1, height: 1, backgroundColor: colors.border },
-  dividerText: { fontSize: 12, color: colors.faint, fontWeight: '600' },
-  google: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 10,
-    paddingVertical: 13,
-    alignItems: 'center',
-    backgroundColor: '#FBFCFE',
-    opacity: 0.6,
-  },
-  googleText: { fontSize: 15, fontWeight: '600', color: colors.navy },
-  soon: { fontSize: 11, color: colors.faint, textAlign: 'center', marginTop: 8 },
-  guest: { alignItems: 'center', marginTop: 20 },
+  cardHeading: { ...font.bold, fontSize: 20, color: colors.ink, letterSpacing: -0.4 },
+  cardSub: { ...font.regular, fontSize: 13, color: colors.inkMid, marginTop: 4 },
+  guest: { alignItems: 'center', marginTop: 22 },
   guestText: {
+    ...font.medium,
     fontSize: 14,
-    color: colors.muted,
+    color: '#9AA3BA',
     textDecorationLine: 'underline',
   },
   footnote: {
+    ...font.regular,
     fontSize: 12,
-    color: colors.faint,
+    color: '#6E7893',
     textAlign: 'center',
     marginTop: 24,
     lineHeight: 18,
