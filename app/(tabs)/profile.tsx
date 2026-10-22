@@ -20,6 +20,8 @@ import { colors, layout } from '../../theme/colors'
 
 // Profile page. Sprint 1 deliverable, editable display name and picture.
 // Sign out logic carried over from Hanzhe's home screen implementation.
+// Sign out sits as the last row of the settings list, matching the pattern
+// used by Instagram, X, and Discord.
 const Profile = () => {
   const router = useRouter()
   const { guest } = useLocalSearchParams<{ guest?: string }>()
@@ -186,27 +188,27 @@ const Profile = () => {
               <Text style={styles.settingLabel}>Search radius</Text>
               <Text style={styles.settingValue}>150m</Text>
             </View>
+            <View style={styles.divider} />
+            {isGuest ? (
+              <TouchableOpacity style={styles.settingRow} onPress={() => router.replace('/')}>
+                <Text style={styles.settingSignIn}>Sign in</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                style={styles.settingRow}
+                onPress={handleSignOut}
+                disabled={signingOut}
+              >
+                <Text style={[styles.settingSignOut, signingOut && styles.disabled]}>
+                  {signingOut ? 'Signing out…' : 'Sign out'}
+                </Text>
+              </TouchableOpacity>
+            )}
           </View>
 
           <Text style={styles.note}>
             Settings are display only until Sprint 3 wires up location and notifications.
           </Text>
-
-          {isGuest ? (
-            <TouchableOpacity style={styles.signIn} onPress={() => router.replace('/')}>
-              <Text style={styles.signInText}>Sign in</Text>
-            </TouchableOpacity>
-          ) : (
-            <TouchableOpacity
-              style={styles.signOut}
-              onPress={handleSignOut}
-              disabled={signingOut}
-            >
-              <Text style={[styles.signOutText, signingOut && styles.disabled]}>
-                {signingOut ? 'Signing out…' : 'Sign out'}
-              </Text>
-            </TouchableOpacity>
-          )}
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -302,25 +304,9 @@ const styles = StyleSheet.create({
   },
   settingLabel: { fontSize: 14, color: colors.navy },
   settingValue: { fontSize: 14, color: colors.faint },
+  settingSignOut: { fontSize: 14, fontWeight: '600', color: colors.danger },
+  settingSignIn: { fontSize: 14, fontWeight: '600', color: colors.blue },
   divider: { height: 1, backgroundColor: colors.border },
   note: { fontSize: 12, color: colors.faint, marginTop: 12, lineHeight: 18 },
-  signOut: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 10,
-    paddingVertical: 14,
-    alignItems: 'center',
-    marginTop: 24,
-    backgroundColor: colors.surface,
-  },
-  signOutText: { fontSize: 15, fontWeight: '600', color: colors.danger },
-  signIn: {
-    backgroundColor: colors.blue,
-    borderRadius: 10,
-    paddingVertical: 14,
-    alignItems: 'center',
-    marginTop: 24,
-  },
-  signInText: { fontSize: 15, fontWeight: '600', color: '#FFFFFF' },
   disabled: { opacity: 0.5 },
 })
