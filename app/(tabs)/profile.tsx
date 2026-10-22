@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import {
   Alert,
   Image,
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,8 +11,8 @@ import {
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { GoogleSignin } from '@react-native-google-signin/google-signin'
 import * as ImagePicker from 'expo-image-picker'
+import googleSignin from '../../lib/googleSignin'
 import { supabase } from '../../lib/supabase'
 import { useReports } from '../../context/ReportsContext'
 import { colors, layout } from '../../theme/colors'
@@ -89,10 +88,8 @@ const Profile = () => {
     setSigningOut(true)
     try {
       // Clear the native Google session so the account picker shows next time.
-      // Skipped on web; ignore errors if the user never used Google.
-      if (Platform.OS !== 'web') {
-        await GoogleSignin.signOut().catch(() => {})
-      }
+      // Skipped on web and in Expo Go; ignore errors if the user never used Google.
+      await googleSignin?.GoogleSignin.signOut().catch(() => {})
 
       const { error } = await supabase.auth.signOut()
       if (error) {
