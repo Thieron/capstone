@@ -1,25 +1,11 @@
 import React, { useState } from 'react'
 import { Alert, Platform, Text, TextInput, TouchableOpacity, View } from 'react-native'
-import {
-  GoogleSignin,
-  GoogleSigninButton,
-  isErrorWithCode,
-  isSuccessResponse,
-  statusCodes,
-} from '@react-native-google-signin/google-signin'
+import googleSignin from '../lib/googleSignin'
 import { supabase } from '../lib/supabase'
 import { appStyles } from '../styles/styles'
 
 //Auth boilerplate for user login and signup with email and password
 //Source: https://supabase.com/docs/guides/getting-started/tutorials/with-expo-react-native?utm_source=youtube&utm_medium=social&utm_term=expo-react-native&utm_content=AE7dKIKMJy4&queryGroups=database-method&database-method=dashboard
-
-// Native Google Sign-In only exists on Android/iOS. Configure it once, outside the component.
-// This must be the WEB client ID from Google Cloud, not the Android one.
-if (Platform.OS !== 'web') {
-  GoogleSignin.configure({
-    webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
-  })
-}
 
 export default function Auth() {
   const [email, setEmail] = useState('')
@@ -74,6 +60,9 @@ export default function Auth() {
       }
 
       // Android/iOS: native account picker, then hand the ID token to Supabase.
+      // googleSignin is null in Expo Go; the button isn't shown there.
+      if (!googleSignin) return
+      const { GoogleSignin, isErrorWithCode, isSuccessResponse, statusCodes } = googleSignin
       await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true })
       const response = await GoogleSignin.signIn()
 
@@ -91,11 +80,11 @@ export default function Auth() {
       if (error) Alert.alert('Google sign in failed', error.message)
       // On success, your onAuthStateChange listener picks up the new session.
     } catch (error) {
-      if (isErrorWithCode(error)) {
+      if (googleSignin?.isErrorWithCode(error)) {
         switch (error.code) {
-          case statusCodes.IN_PROGRESS:
+          case googleSignin.statusCodes.IN_PROGRESS:
             return // a sign-in is already running
-          case statusCodes.PLAY_SERVICES_NOT_AVAILABLE:
+          case googleSignin.statusCodes.PLAY_SERVICES_NOT_AVAILABLE:
             Alert.alert('Google Play Services is unavailable or out of date on this device.')
             return
         }
@@ -159,14 +148,18 @@ export default function Auth() {
           >
             <Text style={styles.buttonText}>Continue with Google</Text>
           </TouchableOpacity>
-        ) : (
-          <GoogleSigninButton
-            size={GoogleSigninButton.Size.Wide}
-            color={GoogleSigninButton.Color.Dark}
+        ) : googleSignin ? (
+          <googleSignin.GoogleSigninButton
+            size={googleSignin.GoogleSigninButton.Size.Wide}
+            color={googleSignin.GoogleSigninButton.Color.Dark}
             onPress={() => signInWithGoogle()}
             disabled={loading}
             style={{ width: '100%', height: 48 }}
           />
+        ) : (
+          <Text style={{ textAlign: 'center', opacity: 0.6 }}>
+            Google sign-in requires a development build (not available in Expo Go).
+          </Text>
         )}
       </View>
 
