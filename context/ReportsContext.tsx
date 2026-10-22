@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from 'react'
+import { toSearchRequest } from '../lib/searchRequests'
 import { supabase } from '../lib/supabase'
 import { reportError, toReport, uploadReportPhoto } from '../lib/reports'
 
@@ -23,6 +24,7 @@ export type Report = {
 export type JoinRequest = {
   id: string
   reportId: string
+  requesterId: string
   requesterName: string
   status: 'pending' | 'approved' | 'declined'
   createdAt: Date
@@ -42,6 +44,10 @@ type NewReportInput = {
 }
 
 type ReportsContextType = {
+  userId: string | null
+  requestsLoading: boolean
+  requestsError: string | null
+  refreshRequests: () => Promise<void>
   myReports: Report[]
   loading: boolean
   loadError: string | null
@@ -53,9 +59,9 @@ type ReportsContextType = {
   resolveReport: (id: string) => Promise<void>
   extendReport: (id: string) => Promise<void>
   getReport: (id: string) => Report | undefined
-  requestToJoin: (reportId: string, requesterName: string) => void
-  approveRequest: (requestId: string) => void
-  declineRequest: (requestId: string) => void
+  requestToJoin: (reportId: string) => Promise<void>
+  approveRequest: (requestId: string) => Promise<void>
+  declineRequest: (requestId: string) => Promise<void>
   requestsForReport: (reportId: string) => JoinRequest[]
   pendingCount: number
 }
@@ -71,6 +77,9 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
   const [userId, setUserId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [requestsLoading, setRequestsLoading] = useState(true)
+  const [requestsError, setRequestsError] = useState<string | null>(null)
+  const requestGeneration = useRef(0)
   const generation = useRef(0)
   const currentUser = useRef<string | null | undefined>(undefined)
 
@@ -89,6 +98,30 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const refreshRequests = useCallback(async () => {
+    const version = ++requestGeneration.current
+    const account = currentUser.current
+    if (!account) {
+      setRequests([])
+      setRequestsLoading(false)
+      setRequestsError(null)
+      return
+    }
+    setRequestsLoading(true)
+    try {
+      const { data, error } = await supabase.from('search_requests').select('*').order('created_at', { ascending: false })
+      if (error) throw error
+      if (version === requestGeneration.current && account === currentUser.current) {
+        setRequests((data ?? []).map(toSearchRequest))
+        setRequestsError(null)
+      }
+    } catch (error) {
+      if (version === requestGeneration.current) setRequestsError(reportError(error))
+    } finally {
+      if (version === requestGeneration.current) setRequestsLoading(false)
+    }
+  }, [])
+
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -96,21 +129,25 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
       if (currentUser.current === nextUser) return
       currentUser.current = nextUser
       ++generation.current
+      ++requestGeneration.current
       setUserId(nextUser)
       setReports([])
       setRequests([])
+      setRequestsError(null)
+      setRequestsLoading(true)
       setLoading(true)
       // Run queries outside the auth callback to avoid holding the auth lock.
       clearTimeout(timer)
-      timer = setTimeout(() => { void refreshReports() }, 0)
+      timer = setTimeout(() => { void refreshReports(); void refreshRequests() }, 0)
     })
     return () => {
       subscription.unsubscribe()
       clearTimeout(timer)
       ++generation.current
+      ++requestGeneration.current
       currentUser.current = undefined
     }
-  }, [refreshReports])
+  }, [refreshReports, refreshRequests])
 
   const addReport = async (input: NewReportInput) => {
     const owner = currentUser.current
@@ -165,23 +202,41 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
 
   const getReport = (id: string) => reports.find((r) => r.id === id)
 
-  const requestToJoin = (reportId: string, requesterName: string) => {
-    setRequests((prev) => [
-      {
-        id: Date.now().toString(),
-        reportId,
-        requesterName,
-        status: 'pending',
-        createdAt: new Date(),
-      },
-      ...prev,
-    ])
+  const saveRequest = (row: Parameters<typeof toSearchRequest>[0], account: string) => {
+    if (currentUser.current !== account) return
+    ++requestGeneration.current
+    setRequestsLoading(false)
+    setRequestsError(null)
+    setRequests((previous) => [toSearchRequest(row), ...previous.filter((q) => q.id !== row.id)])
   }
 
-  const setRequestStatus = (requestId: string, status: JoinRequest['status']) => {
-    setRequests((prev) =>
-      prev.map((q) => (q.id === requestId ? { ...q, status } : q))
-    )
+  const requestToJoin = async (reportId: string) => {
+    const account = currentUser.current
+    if (!account) throw new Error('Sign in to request to join.')
+    const report = getReport(reportId)
+    if (!report || report.ownerId === account) throw new Error('You cannot join your own search.')
+    if (report.status !== 'active' || report.expiresAt.getTime() <= Date.now()) throw new Error('This search is no longer active.')
+    const { data, error } = await supabase.from('search_requests').insert({ report_id: reportId, requester_id: account }).select().single()
+    if (error) {
+      if (error.code === '23505') {
+        await refreshRequests()
+        throw new Error('You have already requested to join this search.')
+      }
+      throw error
+    }
+    saveRequest(data, account)
+  }
+
+  const setRequestStatus = async (requestId: string, status: 'approved' | 'declined') => {
+    const account = currentUser.current
+    const request = requests.find((q) => q.id === requestId)
+    if (!account || !request || getReport(request.reportId)?.ownerId !== account) {
+      throw new Error('Only the report owner can approve or decline requests.')
+    }
+    const { data, error } = await supabase.from('search_requests').update({ status })
+      .eq('id', requestId).eq('status', 'pending').select().single()
+    if (error) throw error
+    saveRequest(data, account)
   }
 
   const approveRequest = (requestId: string) => setRequestStatus(requestId, 'approved')
@@ -191,11 +246,15 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
     requests.filter((q) => q.reportId === reportId)
 
   const activeReports = reports.filter((r) => r.status === 'active')
-  const pendingCount = requests.filter((q) => q.status === 'pending').length
+  const pendingCount = requests.filter((q) => q.status === 'pending' && getReport(q.reportId)?.ownerId === userId).length
 
   return (
     <ReportsContext.Provider
       value={{
+        userId,
+        requestsLoading,
+        requestsError,
+        refreshRequests,
         myReports: reports.filter((report) => report.ownerId === userId),
         loading,
         loadError,
