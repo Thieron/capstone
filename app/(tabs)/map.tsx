@@ -1,15 +1,22 @@
-import { ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { useRouter } from 'expo-router'
+import { Ionicons } from '@expo/vector-icons'
 import CampusMap from '../../components/CampusMap'
 import { useReports } from '../../context/ReportsContext'
 import type { MapPin } from '../../lib/campus'
 import { colors, layout } from '../../theme/colors'
+import { font } from '../../theme/type'
 
-// Map placeholder. react-native-maps is not installed and does not run on web,
-// so this shows the intended layout until Sprint 3 wires up real GPS.
+// Campus map of every live search zone. Reports without coordinates are listed
+// below the map but cannot be plotted.
 const MapScreen = () => {
+  const router = useRouter()
   const { activeReports } = useReports()
-  const pins: MapPin[] = activeReports.flatMap((report) =>
+
+  const live = activeReports.filter((r) => r.expiresAt.getTime() > Date.now())
+
+  const pins: MapPin[] = live.flatMap((report) =>
     report.latitude != null && report.longitude != null
       ? [{
         id: report.id,
@@ -22,17 +29,20 @@ const MapScreen = () => {
   )
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <View style={styles.band}>
+        <View style={styles.bandInner}>
+          <Text style={styles.bandTitle}>Map</Text>
+          <Text style={styles.bandSub}>
+            {pins.length} {pins.length === 1 ? 'search zone' : 'search zones'} on Grounds
+          </Text>
+        </View>
+      </View>
+
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.column}>
-          <Text style={styles.heading}>Map</Text>
-          <Text style={styles.subheading}>
-            Active search zones near you.
-          </Text>
-
           <View style={styles.mapBox}>
             <CampusMap pins={pins} />
-
             <View style={styles.mapLabel} pointerEvents="none">
               <Text style={styles.mapLabelText}>Search radius 150m</Text>
             </View>
@@ -40,34 +50,51 @@ const MapScreen = () => {
 
           <View style={styles.legend}>
             <View style={styles.legendRow}>
-              <View style={[styles.dot, { backgroundColor: colors.blue }]} />
-              <Text style={styles.legendText}>Dropped pin, where the item was lost</Text>
+              <View style={[styles.dot, styles.dotPin]} />
+              <Text style={styles.legendText}>Where the item was lost</Text>
             </View>
             <View style={styles.legendRow}>
-              <View style={[styles.dot, { backgroundColor: colors.blueSoft }]} />
-              <Text style={styles.legendText}>Active search zone, users here get pinged</Text>
+              <View style={[styles.dot, styles.dotZone]} />
+              <Text style={styles.legendText}>Search zone. People here get notified.</Text>
             </View>
           </View>
 
-          <Text style={styles.sectionHeading}>
-            Pinned reports ({activeReports.length})
-          </Text>
+          <Text style={styles.sectionHeading}>Pinned reports ({live.length})</Text>
 
-          {activeReports.length === 0 ? (
-            <Text style={styles.empty}>No active reports to plot yet.</Text>
+          {live.length === 0 ? (
+            <View style={styles.emptyCard}>
+              <Ionicons name="map-outline" size={28} color={colors.inkSoft} />
+              <Text style={styles.emptyTitle}>Nothing to plot</Text>
+              <Text style={styles.emptyText}>
+                Active reports with a dropped pin appear on this map.
+              </Text>
+            </View>
           ) : (
-            activeReports.map((report) => (
-              <View key={report.id} style={styles.pinRow}>
-                <Text style={styles.pinRowIcon}>📍</Text>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.pinRowTitle}>{report.title}</Text>
-                  <Text style={styles.pinRowMeta}>
-                    {report.location || 'No location given'}
-                    {report.latitude == null ? ' · not on map' : ''}
-                  </Text>
-                </View>
-              </View>
-            ))
+            live.map((report) => {
+              const unplotted = report.latitude == null
+              return (
+                <TouchableOpacity
+                  key={report.id}
+                  activeOpacity={0.7}
+                  style={styles.pinRow}
+                  onPress={() => router.push(`/item/${report.id}`)}
+                >
+                  <Ionicons
+                    name={unplotted ? 'help-circle-outline' : 'location'}
+                    size={20}
+                    color={unplotted ? colors.inkSoft : colors.marker}
+                  />
+                  <View style={styles.pinBody}>
+                    <Text style={styles.pinRowTitle} numberOfLines={1}>{report.title}</Text>
+                    <Text style={styles.pinRowMeta}>
+                      {report.location || 'No location given'}
+                      {unplotted ? ' · no pin dropped' : ''}
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={colors.inkSoft} />
+                </TouchableOpacity>
+              )
+            })
           )}
         </View>
       </ScrollView>
@@ -78,15 +105,30 @@ const MapScreen = () => {
 export default MapScreen
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: colors.background },
-  scroll: { alignItems: 'center', paddingVertical: 24, paddingHorizontal: 16 },
+  safeArea: { flex: 1, backgroundColor: colors.ink },
+  band: {
+    backgroundColor: colors.ink,
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 22,
+  },
+  bandInner: { width: '100%', maxWidth: layout.maxWidth },
+  bandTitle: { ...font.bold, fontSize: 25, color: colors.surface, letterSpacing: -0.5 },
+  bandSub: { ...font.medium, fontSize: 13, color: '#9AA3BA', marginTop: 2 },
+  scroll: {
+    alignItems: 'center',
+    paddingTop: 18,
+    paddingBottom: 110,
+    paddingHorizontal: 16,
+    backgroundColor: colors.background,
+    flexGrow: 1,
+  },
   column: { width: '100%', maxWidth: layout.maxWidth },
-  heading: { fontSize: 26, fontWeight: '700', color: colors.navy },
-  subheading: { fontSize: 14, color: colors.muted, marginTop: 4, marginBottom: 20 },
   mapBox: {
     height: 340,
     borderRadius: layout.radiusLg,
-    backgroundColor: '#E9EEF6',
+    backgroundColor: colors.background,
     borderWidth: 1,
     borderColor: colors.border,
     overflow: 'hidden',
@@ -98,25 +140,49 @@ const styles = StyleSheet.create({
     bottom: 12,
     zIndex: 1000, // above Leaflet's map panes on web
     backgroundColor: colors.surface,
-    borderRadius: 8,
+    borderRadius: 7,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderWidth: 1,
     borderColor: colors.border,
   },
-  mapLabelText: { fontSize: 12, color: colors.muted, fontWeight: '600' },
-  legend: { marginTop: 16, gap: 8 },
+  mapLabelText: { ...font.semibold, fontSize: 12, color: colors.inkMid },
+  legend: { marginTop: 16, gap: 9 },
   legendRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  dot: { width: 12, height: 12, borderRadius: 6 },
-  legendText: { fontSize: 13, color: colors.muted },
-  sectionHeading: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: colors.navy,
-    marginTop: 28,
-    marginBottom: 12,
+  dot: { width: 11, height: 11, borderRadius: 6 },
+  dotPin: { backgroundColor: colors.marker },
+  dotZone: {
+    backgroundColor: colors.markerSoft,
+    borderWidth: 1,
+    borderColor: colors.marker,
   },
-  empty: { fontSize: 14, color: colors.muted },
+  legendText: { ...font.regular, fontSize: 13, color: colors.inkMid },
+  sectionHeading: {
+    ...font.bold,
+    fontSize: 13,
+    color: colors.inkSoft,
+    letterSpacing: 0.4,
+    marginTop: 26,
+    marginBottom: 10,
+  },
+  emptyCard: {
+    backgroundColor: colors.surface,
+    borderRadius: layout.radiusLg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingVertical: 32,
+    paddingHorizontal: 24,
+    alignItems: 'center',
+  },
+  emptyTitle: { ...font.semibold, fontSize: 16, color: colors.ink, marginTop: 12 },
+  emptyText: {
+    ...font.regular,
+    fontSize: 13,
+    color: colors.inkMid,
+    textAlign: 'center',
+    marginTop: 5,
+    lineHeight: 19,
+  },
   pinRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -125,10 +191,10 @@ const styles = StyleSheet.create({
     borderRadius: layout.radius,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: 12,
-    marginBottom: 10,
+    padding: 13,
+    marginBottom: 9,
   },
-  pinRowIcon: { fontSize: 18 },
-  pinRowTitle: { fontSize: 15, fontWeight: '600', color: colors.navy },
-  pinRowMeta: { fontSize: 12, color: colors.faint, marginTop: 2 },
+  pinBody: { flex: 1 },
+  pinRowTitle: { ...font.semibold, fontSize: 15, color: colors.ink },
+  pinRowMeta: { ...font.regular, fontSize: 12, color: colors.inkSoft, marginTop: 2 },
 })

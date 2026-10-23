@@ -1,13 +1,15 @@
 import { useState } from 'react'
-import { reportError } from '../../lib/reports'
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
+import { Ionicons } from '@expo/vector-icons'
+import { reportError } from '../../lib/reports'
 import { useReports } from '../../context/ReportsContext'
 import ReportCard from '../../components/ReportCard'
-import { colors, layout } from '../../theme/colors'
 import { useToast } from '../../context/ToastContext'
 import { tapSuccess } from '../../lib/haptics'
+import { colors, layout } from '../../theme/colors'
+import { font } from '../../theme/type'
 
 // Personal reports page. Owners resolve or extend their own reports here.
 const MyReports = () => {
@@ -17,13 +19,14 @@ const MyReports = () => {
 
   const [pending, setPending] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
+
   const update = async (id: string, extend: boolean) => {
     setPending(true)
     setSaveError(null)
     try {
       await (extend ? extendReport(id) : resolveReport(id))
       tapSuccess()
-      showToast(extend ? 'Extended 24 hours' : 'Marked as resolved')
+      showToast(extend ? 'Extended 24 hours' : 'Marked as recovered')
     } catch (error) {
       setSaveError(reportError(error))
     } finally {
@@ -35,34 +38,46 @@ const MyReports = () => {
   const resolved = reports.filter((r) => r.status === 'resolved')
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <View style={styles.band}>
+        <View style={styles.bandInner}>
+          <Text style={styles.bandTitle}>My reports</Text>
+          <Text style={styles.bandSub}>Resolve or extend what you posted</Text>
+        </View>
+      </View>
+
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.column}>
-          <Text style={styles.heading}>My Reports</Text>
-          <Text style={styles.subheading}>
-            Resolve a report once you get your item back, or extend it to keep the
-            search zone live.
-          </Text>
+          {saveError ? (
+            <View style={styles.errorCard}>
+              <Text style={styles.errorText} accessibilityRole="alert">{saveError}</Text>
+            </View>
+          ) : null}
 
-          {saveError ? <Text accessibilityRole="alert">{saveError}</Text> : null}
-          {loading ? <Text>Loading reports…</Text> : null}
-          {loadError ? <TouchableOpacity onPress={() => void refreshReports()}><Text>Could not load reports. Tap to retry.</Text></TouchableOpacity> : null}
+          {loading ? <Text style={styles.statusText}>Loading reports…</Text> : null}
+
+          {loadError ? (
+            <TouchableOpacity style={styles.errorCard} onPress={() => void refreshReports()}>
+              <Text style={styles.errorText}>Could not load reports. Tap to retry.</Text>
+            </TouchableOpacity>
+          ) : null}
+
           {!loading && !loadError && reports.length === 0 ? (
             <View style={styles.emptyCard}>
-              <Text style={styles.emptyIcon}>🗂️</Text>
-              <Text style={styles.emptyTitle}>You have no reports</Text>
+              <Ionicons name="folder-open-outline" size={30} color={colors.inkSoft} />
+              <Text style={styles.emptyTitle}>Nothing posted yet</Text>
               <Text style={styles.emptyText}>
-                Anything you post will appear here so you can manage it.
+                Reports you create show up here so you can manage them.
               </Text>
               <TouchableOpacity style={styles.emptyButton} onPress={() => router.push('/report')}>
-                <Text style={styles.emptyButtonText}>Report a Lost Item</Text>
+                <Text style={styles.emptyButtonText}>Report a lost item</Text>
               </TouchableOpacity>
             </View>
           ) : null}
 
           {active.length > 0 ? (
             <>
-              <Text style={styles.sectionHeading}>Active ({active.length})</Text>
+              <Text style={styles.sectionHeading}>Searching ({active.length})</Text>
               {active.map((report) => (
                 <ReportCard
                   key={report.id}
@@ -71,14 +86,14 @@ const MyReports = () => {
                   footer={
                     <>
                       <TouchableOpacity
-                        style={[styles.action, styles.resolve]}
+                        style={[styles.action, styles.resolve, pending && styles.disabled]}
                         disabled={pending}
                         onPress={() => update(report.id, false)}
                       >
-                        <Text style={styles.resolveText}>Mark as resolved</Text>
+                        <Text style={styles.resolveText}>Mark recovered</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
-                        style={[styles.action, styles.extend]}
+                        style={[styles.action, styles.extend, pending && styles.disabled]}
                         disabled={pending}
                         onPress={() => update(report.id, true)}
                       >
@@ -93,7 +108,7 @@ const MyReports = () => {
 
           {resolved.length > 0 ? (
             <>
-              <Text style={styles.sectionHeading}>Resolved ({resolved.length})</Text>
+              <Text style={styles.sectionHeading}>Recovered ({resolved.length})</Text>
               {resolved.map((report) => (
                 <ReportCard key={report.id} report={report} showStatus />
               ))}
@@ -108,64 +123,77 @@ const MyReports = () => {
 export default MyReports
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: colors.background },
+  safeArea: { flex: 1, backgroundColor: colors.ink },
+  band: {
+    backgroundColor: colors.ink,
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 22,
+  },
+  bandInner: { width: '100%', maxWidth: layout.maxWidth },
+  bandTitle: { ...font.bold, fontSize: 25, color: colors.surface, letterSpacing: -0.5 },
+  bandSub: { ...font.medium, fontSize: 13, color: '#9AA3BA', marginTop: 2 },
   scroll: {
     alignItems: 'center',
-    paddingTop: 24,
+    paddingTop: 18,
     paddingBottom: 110,
     paddingHorizontal: 16,
+    backgroundColor: colors.background,
+    flexGrow: 1,
   },
   column: { width: '100%', maxWidth: layout.maxWidth },
-  heading: { fontSize: 26, fontWeight: '700', color: colors.navy },
-  subheading: {
-    fontSize: 14,
-    color: colors.muted,
-    marginTop: 4,
-    marginBottom: 20,
-    lineHeight: 20,
-  },
-  sectionHeading: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.navy,
-    marginTop: 20,
+  statusText: { ...font.regular, fontSize: 14, color: colors.inkMid },
+  errorCard: {
+    backgroundColor: colors.alertSoft,
+    borderRadius: layout.radius,
+    padding: 14,
     marginBottom: 12,
+  },
+  errorText: { ...font.semibold, fontSize: 14, color: colors.alert },
+  sectionHeading: {
+    ...font.bold,
+    fontSize: 13,
+    color: colors.inkSoft,
+    letterSpacing: 0.4,
+    marginTop: 18,
+    marginBottom: 10,
   },
   action: {
     flex: 1,
-    borderRadius: 9,
-    paddingVertical: 10,
+    borderRadius: 8,
+    paddingVertical: 11,
     alignItems: 'center',
   },
-  resolve: { backgroundColor: colors.greenSoft },
-  resolveText: { color: colors.green, fontSize: 13, fontWeight: '700' },
-  extend: { backgroundColor: colors.amberSoft },
-  extendText: { color: colors.amber, fontSize: 13, fontWeight: '700' },
+  disabled: { opacity: 0.5 },
+  resolve: { backgroundColor: colors.recoveredSoft },
+  resolveText: { ...font.bold, fontSize: 13, color: colors.recovered },
+  extend: { backgroundColor: colors.markerSoft },
+  extendText: { ...font.bold, fontSize: 13, color: colors.marker },
   emptyCard: {
     backgroundColor: colors.surface,
     borderRadius: layout.radiusLg,
     borderWidth: 1,
     borderColor: colors.border,
-    borderStyle: 'dashed',
-    paddingVertical: 36,
-    paddingHorizontal: 24,
+    paddingVertical: 40,
+    paddingHorizontal: 28,
     alignItems: 'center',
   },
-  emptyIcon: { fontSize: 32, marginBottom: 12 },
-  emptyTitle: { fontSize: 16, fontWeight: '600', color: colors.navy },
+  emptyTitle: { ...font.semibold, fontSize: 17, color: colors.ink, marginTop: 14 },
   emptyText: {
+    ...font.regular,
     fontSize: 14,
-    color: colors.muted,
+    color: colors.inkMid,
     textAlign: 'center',
     marginTop: 6,
     lineHeight: 20,
   },
   emptyButton: {
-    backgroundColor: colors.blue,
-    borderRadius: 10,
-    paddingVertical: 12,
-    paddingHorizontal: 22,
-    marginTop: 20,
+    backgroundColor: colors.marker,
+    borderRadius: 9,
+    paddingVertical: 13,
+    paddingHorizontal: 24,
+    marginTop: 22,
   },
-  emptyButtonText: { color: '#FFFFFF', fontSize: 15, fontWeight: '600' },
+  emptyButtonText: { ...font.semibold, fontSize: 15, color: colors.surface },
 })
