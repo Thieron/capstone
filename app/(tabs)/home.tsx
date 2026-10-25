@@ -33,8 +33,13 @@ const Feed = () => {
             <Text style={styles.bandTitle}>Active searches</Text>
             <Text style={styles.bandSub}>University of Virginia</Text>
           </View>
-          <View style={styles.count}>
-            <Text style={styles.countText}>{live.length}</Text>
+          <View style={styles.bandRight}>
+            <TouchableOpacity onPress={() => router.push('/notifications')} hitSlop={8}>
+              <Ionicons name="notifications-outline" size={24} color={colors.surface} />
+            </TouchableOpacity>
+            <View style={styles.count}>
+              <Text style={styles.countText}>{live.length}</Text>
+            </View>
           </View>
         </View>
       </View>
@@ -112,6 +117,7 @@ const styles = StyleSheet.create({
     color: '#9AA3BA',
     marginTop: 2,
   },
+  bandRight: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   count: {
     backgroundColor: colors.marker,
     borderRadius: 8,
