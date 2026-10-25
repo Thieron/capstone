@@ -24,6 +24,8 @@ const Feed = () => {
   }
 
   const live = activeReports.filter((r) => r.expiresAt.getTime() > Date.now())
+  //placeholder for the number of unread notifications until we store them in the database
+  const unreadCount = 99
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -36,6 +38,11 @@ const Feed = () => {
           <View style={styles.bandRight}>
             <TouchableOpacity onPress={() => router.push('/notifications')} hitSlop={8}>
               <Ionicons name="notifications-outline" size={24} color={colors.surface} />
+              {unreadCount > 0 && (
+                <View style={styles.unreadBadge}>
+                  <Text style={styles.unreadText}>{unreadCount}</Text>
+                </View>
+              )}        
             </TouchableOpacity>
             <View style={styles.count}>
               <Text style={styles.countText}>{live.length}</Text>
@@ -118,6 +125,18 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   bandRight: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  unreadBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -6,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: colors.alert,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  unreadText: { ...font.bold, fontSize: 10, color: colors.surface },
   count: {
     backgroundColor: colors.marker,
     borderRadius: 8,
