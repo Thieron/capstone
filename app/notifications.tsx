@@ -7,11 +7,13 @@ import { font } from '../theme/type'
 
 const Notifications = () => {
   const router = useRouter()
+  // No history after a web refresh or deep link, so default back to home.
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/home'))
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backRow} onPress={() => router.back()}>
+        <TouchableOpacity style={styles.backRow} onPress={goBack}>
           <Ionicons name="chevron-back" size={18} color="#9AA3BA" />
           <Text style={styles.backText}>Back</Text>
         </TouchableOpacity>
