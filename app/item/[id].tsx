@@ -13,6 +13,8 @@ const CURRENT_USER = 'Matt Vu'
 const ItemDetail = () => {
   const { id } = useLocalSearchParams<{ id: string }>()
   const router = useRouter()
+  // No history after a web refresh or deep link, so default back to home.
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/home'))
   const {
     getReport,
     requestToJoin,
@@ -45,7 +47,7 @@ const ItemDetail = () => {
               <Text style={styles.retryText}>Try again</Text>
             </TouchableOpacity>
           ) : null}
-          <TouchableOpacity onPress={() => router.back()}>
+          <TouchableOpacity onPress={goBack}>
             <Text style={styles.back}>Go back</Text>
           </TouchableOpacity>
         </View>
@@ -61,7 +63,7 @@ const ItemDetail = () => {
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.band}>
         <View style={styles.bandInner}>
-          <TouchableOpacity style={styles.backRow} onPress={() => router.back()}>
+          <TouchableOpacity style={styles.backRow} onPress={goBack}>
             <Ionicons name="chevron-back" size={18} color="#9AA3BA" />
             <Text style={styles.backText}>Back</Text>
           </TouchableOpacity>
