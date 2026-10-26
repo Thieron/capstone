@@ -1,15 +1,18 @@
+import { useEffect, useState } from 'react'
 import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useReports } from '../../context/ReportsContext'
+import { useToast } from '../../context/ToastContext'
+import { notifyUser } from '../../lib/notifications'
+import { reportError } from '../../lib/reports'
+import { supabase } from '../../lib/supabase'
 import { colors, layout } from '../../theme/colors'
 import { font } from '../../theme/type'
 
 // Detail view for a single lost item report.
 // Searchers request to join here, owners approve or decline.
-const CURRENT_USER = 'Matt Vu'
-
 const ItemDetail = () => {
   const { id } = useLocalSearchParams<{ id: string }>()
   const router = useRouter()
@@ -25,10 +28,46 @@ const ItemDetail = () => {
     loadError,
     refreshReports,
   } = useReports()
+  const { showToast } = useToast()
+  // Source / AI Citation
+  // Looks up the signed-in user's name to use as the join requester
+  // AI Use: Generated with Claude on 2026-10-25
+  // Prompt: replace the hard-coded requester with the signed-in user's name and include it in the notification
+
+  const [myName, setMyName] = useState('Someone')
+
+  useEffect(() => {
+    void supabase.auth.getSession().then(({ data: { session } }) => {
+      const user = session?.user
+      const name = [user?.user_metadata?.full_name, user?.user_metadata?.name, user?.email]
+        .find((value): value is string => typeof value === 'string' && value.trim().length > 0)
+      if (name) setMyName(name.trim())
+    })
+  }, [])
 
   const report = getReport(id)
   const requests = report ? requestsForReport(report.id) : []
-  const mine = requests.find((q) => q.requesterName === CURRENT_USER)
+  const mine = requests.find((q) => q.requesterName === myName)
+
+  // Source / AI Citation
+  // Sends a join request and notifies the report's owner with notifyUser
+  // AI Use: Generated with Claude on 2026-10-24
+  // Prompt: implement step 6, calling notifyUser from the "Join this search" action to notify the report owner
+  const joinSearch = async () => {
+    if (!report) return
+    requestToJoin(report.id, myName)
+    try {
+      await notifyUser({
+        userId: report.ownerId,
+        type: 'join_request',
+        title: `${myName} wants to join your search`,
+        body: report.title,
+        reportId: report.id,
+      })
+    } catch (error) {
+      showToast(`Could not notify the owner: ${reportError(error)}`)
+    }
+  }
 
   if (!report) {
     return (
@@ -138,7 +177,7 @@ const ItemDetail = () => {
           ) : (
             <TouchableOpacity
               style={styles.joinButton}
-              onPress={() => requestToJoin(report.id, CURRENT_USER)}
+              onPress={() => void joinSearch()}
             >
               <Text style={styles.joinButtonText}>Join this search</Text>
             </TouchableOpacity>

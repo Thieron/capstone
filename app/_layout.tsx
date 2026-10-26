@@ -11,6 +11,7 @@ import {
   Archivo_700Bold,
 } from '@expo-google-fonts/archivo'
 import { ReportsProvider } from '../context/ReportsContext'
+import { NotificationsProvider } from '../context/NotificationsContext'
 import { ToastProvider } from '../context/ToastContext'
 import { colors } from '../theme/colors'
 
@@ -43,11 +44,13 @@ export default function RootLayout() {
 
   return (
     <ReportsProvider>
-      <ToastProvider>
-        <Frame>
-          <Stack screenOptions={{ headerShown: false }} />
-        </Frame>
-      </ToastProvider>
+      <NotificationsProvider>
+        <ToastProvider>
+          <Frame>
+            <Stack screenOptions={{ headerShown: false }} />
+          </Frame>
+        </ToastProvider>
+      </NotificationsProvider>
     </ReportsProvider>
   )
 }
