@@ -10,6 +10,7 @@ import {
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
+import { Ionicons } from '@expo/vector-icons'
 import * as ImagePicker from 'expo-image-picker'
 import CampusMap from '../../components/CampusMap'
 import { useReports } from '../../context/ReportsContext'
@@ -18,13 +19,14 @@ import { reportError } from '../../lib/reports'
 import { useToast } from '../../context/ToastContext'
 import { tapSuccess, tapWarning } from '../../lib/haptics'
 import { colors, layout } from '../../theme/colors'
+import { font } from '../../theme/type'
 
 // AI Citation
 // Description: Lost item report creation screen
 // AI Use: Generated with Claude on 2026-09-21, updated 2026-09-23 to write
 // into the shared reports context and confirm posting with a toast.
 // Updated with Claude on 2026-10-20 to add a tap-to-place map pin and
-// optional building, floor, and room fields.
+// optional building, floor, and room fields. Restyled 2026-10-21.
 
 const ReportScreen = () => {
   const router = useRouter()
@@ -109,59 +111,68 @@ const ReportScreen = () => {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <View style={styles.band}>
+        <View style={styles.bandInner}>
+          <Text style={styles.bandTitle}>Report a lost item</Text>
+          <Text style={styles.bandSub}>People near your pin get notified</Text>
+        </View>
+      </View>
+
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.column}>
-          <Text style={styles.heading}>Report a Lost Item</Text>
-          <Text style={styles.subheading}>
-            Add a photo and a few details so people nearby know what to look for.
-          </Text>
-
           <View style={styles.card}>
             <TouchableOpacity
               style={[styles.imageBox, imageUri ? styles.imageBoxFilled : null]}
-              disabled={saving} onPress={pickImage}
+              disabled={saving}
+              onPress={pickImage}
             >
               {imageUri ? (
                 <Image source={{ uri: imageUri }} style={styles.image} resizeMode="cover" />
               ) : (
                 <View style={styles.imagePrompt}>
-                  <Text style={styles.imageIcon}>+</Text>
+                  <Ionicons name="camera-outline" size={26} color={colors.marker} />
                   <Text style={styles.imagePlaceholder}>Add a photo</Text>
                 </View>
               )}
             </TouchableOpacity>
 
             {imageUri ? (
-              <TouchableOpacity disabled={saving} onPress={() => { setImageUri(null); setImageBase64(null) }}>
+              <TouchableOpacity
+                disabled={saving}
+                onPress={() => { setImageUri(null); setImageBase64(null) }}
+              >
                 <Text style={styles.removePhoto}>Remove photo</Text>
               </TouchableOpacity>
             ) : null}
 
             <Text style={styles.label}>Item name</Text>
-            <TextInput editable={!saving}
+            <TextInput
+              editable={!saving}
               style={styles.input}
               placeholder="Black AirPods case"
-              placeholderTextColor={colors.faint}
+              placeholderTextColor={colors.inkSoft}
               value={title}
               onChangeText={setTitle}
             />
 
             <Text style={styles.label}>Description</Text>
-            <TextInput editable={!saving}
+            <TextInput
+              editable={!saving}
               style={[styles.input, styles.multiline]}
               placeholder="Color, brand, stickers, anything distinctive"
-              placeholderTextColor={colors.faint}
+              placeholderTextColor={colors.inkSoft}
               value={description}
               onChangeText={setDescription}
               multiline
             />
 
             <Text style={styles.label}>Last known location</Text>
-            <TextInput editable={!saving}
+            <TextInput
+              editable={!saving}
               style={styles.input}
               placeholder="Rice Hall, second floor lounge"
-              placeholderTextColor={colors.faint}
+              placeholderTextColor={colors.inkSoft}
               value={location}
               onChangeText={setLocation}
             />
@@ -181,11 +192,14 @@ const ReportScreen = () => {
               ) : null}
             </View>
 
-            <Text style={styles.label}>Building (optional)</Text>
-            <TextInput editable={!saving}
+            <Text style={styles.sectionLabel}>Indoors</Text>
+
+            <Text style={styles.label}>Building</Text>
+            <TextInput
+              editable={!saving}
               style={styles.input}
               placeholder="Rice Hall"
-              placeholderTextColor={colors.faint}
+              placeholderTextColor={colors.inkSoft}
               value={building}
               onChangeText={setBuilding}
               maxLength={100}
@@ -193,22 +207,24 @@ const ReportScreen = () => {
 
             <View style={styles.inlineRow}>
               <View style={styles.inlineField}>
-                <Text style={styles.label}>Floor (optional)</Text>
-                <TextInput editable={!saving}
+                <Text style={styles.label}>Floor</Text>
+                <TextInput
+                  editable={!saving}
                   style={styles.input}
                   placeholder="2"
-                  placeholderTextColor={colors.faint}
+                  placeholderTextColor={colors.inkSoft}
                   value={floor}
                   onChangeText={setFloor}
                   maxLength={20}
                 />
               </View>
               <View style={styles.inlineField}>
-                <Text style={styles.label}>Room (optional)</Text>
-                <TextInput editable={!saving}
+                <Text style={styles.label}>Room</Text>
+                <TextInput
+                  editable={!saving}
                   style={styles.input}
                   placeholder="120"
-                  placeholderTextColor={colors.faint}
+                  placeholderTextColor={colors.inkSoft}
                   value={room}
                   onChangeText={setRoom}
                   maxLength={20}
@@ -218,14 +234,17 @@ const ReportScreen = () => {
 
             {error ? <Text style={styles.error}>{error}</Text> : null}
 
-            <TouchableOpacity style={styles.button} disabled={saving} onPress={submitReport}>
-              <Text style={styles.buttonText}>{saving ? 'Saving…' : 'Post Report'}</Text>
+            <TouchableOpacity
+              style={[styles.button, saving && styles.buttonDisabled]}
+              disabled={saving}
+              onPress={submitReport}
+            >
+              <Text style={styles.buttonText}>{saving ? 'Posting…' : 'Post report'}</Text>
             </TouchableOpacity>
           </View>
 
           <Text style={styles.note}>
-            Your report stays active for 24 hours. You can extend or resolve it from
-            the My Reports tab.
+            Reports stay active for 24 hours. Extend or close yours from My Reports.
           </Text>
         </View>
       </ScrollView>
@@ -236,22 +255,26 @@ const ReportScreen = () => {
 export default ReportScreen
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: colors.background },
+  safeArea: { flex: 1, backgroundColor: colors.ink },
+  band: {
+    backgroundColor: colors.ink,
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 22,
+  },
+  bandInner: { width: '100%', maxWidth: layout.maxWidth },
+  bandTitle: { ...font.bold, fontSize: 25, color: colors.surface, letterSpacing: -0.5 },
+  bandSub: { ...font.medium, fontSize: 13, color: '#9AA3BA', marginTop: 2 },
   scroll: {
     alignItems: 'center',
-    paddingTop: 24,
+    paddingTop: 18,
     paddingBottom: 110,
     paddingHorizontal: 16,
+    backgroundColor: colors.background,
+    flexGrow: 1,
   },
   column: { width: '100%', maxWidth: layout.maxWidth },
-  heading: { fontSize: 26, fontWeight: '700', color: colors.navy },
-  subheading: {
-    fontSize: 14,
-    color: colors.muted,
-    marginTop: 4,
-    marginBottom: 20,
-    lineHeight: 20,
-  },
   card: {
     backgroundColor: colors.surface,
     borderRadius: layout.radiusLg,
@@ -263,9 +286,9 @@ const styles = StyleSheet.create({
     height: 170,
     borderRadius: layout.radius,
     borderWidth: 2,
-    borderColor: '#DCE1EB',
+    borderColor: colors.border,
     borderStyle: 'dashed',
-    backgroundColor: '#FAFBFD',
+    backgroundColor: colors.background,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -277,31 +300,37 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   image: { width: '100%', height: '100%' },
-  imagePrompt: { alignItems: 'center' },
-  imageIcon: { fontSize: 28, color: colors.blue, marginBottom: 4, fontWeight: '300' },
-  imagePlaceholder: { color: colors.muted, fontSize: 14, fontWeight: '500' },
+  imagePrompt: { alignItems: 'center', gap: 6 },
+  imagePlaceholder: { ...font.medium, color: colors.inkMid, fontSize: 14 },
   removePhoto: {
-    color: colors.blue,
+    ...font.semibold,
+    color: colors.marker,
     fontSize: 13,
-    fontWeight: '500',
     marginBottom: 16,
   },
+  sectionLabel: {
+    ...font.bold,
+    fontSize: 12,
+    color: colors.inkSoft,
+    letterSpacing: 0.5,
+    marginBottom: 12,
+  },
   label: {
+    ...font.semibold,
     fontSize: 13,
-    fontWeight: '600',
-    color: colors.navy,
+    color: colors.ink,
     marginBottom: 6,
-    letterSpacing: 0.2,
   },
   input: {
+    ...font.regular,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 10,
+    borderRadius: 9,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 15,
-    color: colors.navy,
-    backgroundColor: '#FBFCFE',
+    color: colors.ink,
+    backgroundColor: colors.background,
     marginBottom: 18,
   },
   multiline: { height: 92, textAlignVertical: 'top' },
@@ -317,26 +346,35 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginTop: 8,
-    marginBottom: 18,
+    marginBottom: 22,
+    gap: 12,
   },
-  pinHint: { fontSize: 13, color: colors.muted, flex: 1 },
-  clearPin: { color: colors.blue, fontSize: 13, fontWeight: '500' },
+  pinHint: { ...font.regular, fontSize: 13, color: colors.inkMid, flex: 1 },
+  clearPin: { ...font.semibold, color: colors.marker, fontSize: 13 },
   inlineRow: { flexDirection: 'row', gap: 12 },
   inlineField: { flex: 1 },
-  error: { color: colors.danger, fontSize: 13, marginBottom: 12, marginTop: -6 },
+  error: {
+    ...font.semibold,
+    color: colors.alert,
+    fontSize: 13,
+    marginBottom: 12,
+    marginTop: -6,
+  },
   button: {
-    backgroundColor: colors.blue,
-    borderRadius: 10,
+    backgroundColor: colors.marker,
+    borderRadius: 9,
     paddingVertical: 15,
     alignItems: 'center',
     marginTop: 2,
   },
-  buttonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },
+  buttonDisabled: { opacity: 0.6 },
+  buttonText: { ...font.semibold, color: colors.surface, fontSize: 16 },
   note: {
+    ...font.regular,
     fontSize: 13,
-    color: colors.faint,
+    color: colors.inkSoft,
     textAlign: 'center',
-    marginTop: 20,
+    marginTop: 18,
     lineHeight: 19,
   },
 })

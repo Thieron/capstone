@@ -15,10 +15,14 @@ import * as ImagePicker from 'expo-image-picker'
 import googleSignin from '../../lib/googleSignin'
 import { supabase } from '../../lib/supabase'
 import { useReports } from '../../context/ReportsContext'
+import { scoreFrom } from '../../lib/xp'
 import { colors, layout } from '../../theme/colors'
+import { font } from '../../theme/type'
 
 // Profile page. Sprint 1 deliverable, editable display name and picture.
 // Sign out logic carried over from Hanzhe's home screen implementation.
+// Sign out sits as the last row of the settings list, matching the pattern
+// used by Instagram, X, and Discord.
 const Profile = () => {
   const router = useRouter()
   const { guest } = useLocalSearchParams<{ guest?: string }>()
@@ -65,6 +69,7 @@ const Profile = () => {
   const posted = reports.length
   const resolved = reports.filter((r) => r.status === 'resolved').length
   const joined = requests.filter((q) => q.status === 'approved' && q.requesterId === userId).length
+  const score = scoreFrom(posted, resolved, joined)
 
   const pickAvatar = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -104,61 +109,80 @@ const Profile = () => {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <View style={styles.band}>
+        <View style={styles.bandInner}>
+          <TouchableOpacity style={styles.avatarWrap} onPress={pickAvatar}>
+            {avatar ? (
+              <Image source={{ uri: avatar }} style={styles.avatar} resizeMode="cover" />
+            ) : (
+              <View style={[styles.avatar, styles.avatarEmpty]}>
+                <Text style={styles.avatarLetter}>{name.charAt(0).toUpperCase()}</Text>
+              </View>
+            )}
+            <View style={styles.avatarBadge}>
+              <Text style={styles.avatarBadgeText}>Edit</Text>
+            </View>
+          </TouchableOpacity>
+
+          {editing ? (
+            <View style={styles.editRow}>
+              <TextInput
+                style={styles.input}
+                value={draftName}
+                onChangeText={setDraftName}
+                autoFocus
+                placeholder="Display name"
+                placeholderTextColor={colors.inkSoft}
+              />
+              <TouchableOpacity style={styles.save} onPress={saveName}>
+                <Text style={styles.saveText}>Save</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <>
+              <Text style={styles.name}>{name}</Text>
+              <View style={styles.identityRow}>
+                <Text style={styles.affiliation}>
+                  {isGuest ? 'Browsing as a guest' : 'University of Virginia'}
+                </Text>
+                <Text style={styles.dot}>·</Text>
+                <TouchableOpacity onPress={() => setEditing(true)}>
+                  <Text style={styles.editLink}>Edit name</Text>
+                </TouchableOpacity>
+              </View>
+            </>
+          )}
+        </View>
+      </View>
+
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.column}>
-          <Text style={styles.heading}>Profile</Text>
-
-          <View style={styles.card}>
-            <TouchableOpacity style={styles.avatarWrap} onPress={pickAvatar}>
-              {avatar ? (
-                <Image source={{ uri: avatar }} style={styles.avatar} resizeMode="cover" />
-              ) : (
-                <View style={[styles.avatar, styles.avatarEmpty]}>
-                  <Text style={styles.avatarLetter}>{name.charAt(0).toUpperCase()}</Text>
-                </View>
-              )}
-              <View style={styles.avatarBadge}>
-                <Text style={styles.avatarBadgeText}>Edit</Text>
-              </View>
-            </TouchableOpacity>
-
-            {editing ? (
-              <View style={styles.editRow}>
-                <TextInput
-                  style={styles.input}
-                  value={draftName}
-                  onChangeText={setDraftName}
-                  autoFocus
-                  placeholder="Display name"
-                  placeholderTextColor={colors.faint}
-                />
-                <TouchableOpacity style={styles.save} onPress={saveName}>
-                  <Text style={styles.saveText}>Save</Text>
-                </TouchableOpacity>
-              </View>
-            ) : (
-              <>
-                <Text style={styles.name}>{name}</Text>
-                <TouchableOpacity onPress={() => setEditing(true)}>
-                  <Text style={styles.editLink}>Edit display name</Text>
-                </TouchableOpacity>
-              </>
-            )}
-
-            <Text style={styles.affiliation}>
-              {isGuest ? 'Browsing as a guest' : 'University of Virginia'}
+          <TouchableOpacity
+            style={styles.xpCard}
+            activeOpacity={0.8}
+            onPress={() => router.push('/leaderboard')}
+          >
+            <View style={styles.xpTop}>
+              <Text style={styles.xpLabel}>Level {score.level}</Text>
+              <Text style={styles.xpValue}>{score.xp} XP</Text>
+            </View>
+            <View style={styles.barTrack}>
+              <View style={[styles.barFill, { width: `${score.xpIntoLevel}%` }]} />
+            </View>
+            <Text style={styles.xpLabel}>
+              {score.xpToNextLevel} XP to level {score.level + 1} · View ranks
             </Text>
-          </View>
+          </TouchableOpacity>
 
           <View style={styles.stats}>
             <View style={styles.stat}>
               <Text style={styles.statValue}>{posted}</Text>
-              <Text style={styles.statLabel}>Reports posted</Text>
+              <Text style={styles.statLabel}>Posted</Text>
             </View>
             <View style={styles.stat}>
               <Text style={styles.statValue}>{resolved}</Text>
-              <Text style={styles.statLabel}>Items recovered</Text>
+              <Text style={styles.statLabel}>Recovered</Text>
             </View>
             <View style={styles.stat}>
               <Text style={styles.statValue}>{joined}</Text>
@@ -183,27 +207,27 @@ const Profile = () => {
               <Text style={styles.settingLabel}>Search radius</Text>
               <Text style={styles.settingValue}>150m</Text>
             </View>
+            <View style={styles.divider} />
+            {isGuest ? (
+              <TouchableOpacity style={styles.settingRow} onPress={() => router.replace('/')}>
+                <Text style={styles.settingSignIn}>Sign in</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                style={styles.settingRow}
+                onPress={handleSignOut}
+                disabled={signingOut}
+              >
+                <Text style={[styles.settingSignOut, signingOut && styles.disabled]}>
+                  {signingOut ? 'Signing out…' : 'Sign out'}
+                </Text>
+              </TouchableOpacity>
+            )}
           </View>
 
           <Text style={styles.note}>
-            Settings are display only until Sprint 3 wires up location and notifications.
+            Notifications and location settings become editable once Sprint 3 ships.
           </Text>
-
-          {isGuest ? (
-            <TouchableOpacity style={styles.signIn} onPress={() => router.replace('/')}>
-              <Text style={styles.signInText}>Sign in</Text>
-            </TouchableOpacity>
-          ) : (
-            <TouchableOpacity
-              style={styles.signOut}
-              onPress={handleSignOut}
-              disabled={signingOut}
-            >
-              <Text style={[styles.signOutText, signingOut && styles.disabled]}>
-                {signingOut ? 'Signing out…' : 'Sign out'}
-              </Text>
-            </TouchableOpacity>
-          )}
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -213,59 +237,81 @@ const Profile = () => {
 export default Profile
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: colors.background },
+  safeArea: { flex: 1, backgroundColor: colors.ink },
+  band: {
+    backgroundColor: colors.ink,
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 26,
+  },
+  bandInner: { width: '100%', maxWidth: layout.maxWidth, alignItems: 'center' },
+  avatarWrap: { alignItems: 'center' },
+  avatar: { width: 78, height: 78, borderRadius: 39, backgroundColor: '#2A3350' },
+  avatarEmpty: { alignItems: 'center', justifyContent: 'center' },
+  avatarLetter: { ...font.bold, fontSize: 30, color: colors.marker },
+  avatarBadge: {
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderRadius: 7,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    marginTop: 10,
+  },
+  avatarBadgeText: { ...font.bold, fontSize: 10, color: '#C7CEE0', letterSpacing: 0.3 },
+  name: { ...font.bold, fontSize: 23, color: colors.surface, marginTop: 12, letterSpacing: -0.4 },
+  identityRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 5 },
+  affiliation: { ...font.regular, fontSize: 13, color: '#9AA3BA' },
+  dot: { ...font.regular, fontSize: 13, color: '#6E7893' },
+  editLink: { ...font.semibold, fontSize: 13, color: colors.marker },
+  editRow: { flexDirection: 'row', gap: 10, marginTop: 14, width: '100%' },
+  input: {
+    ...font.regular,
+    flex: 1,
+    borderWidth: 1,
+    borderColor: '#2A3350',
+    borderRadius: 9,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 15,
+    color: colors.surface,
+    backgroundColor: '#1F2742',
+  },
+  save: {
+    backgroundColor: colors.marker,
+    borderRadius: 9,
+    paddingHorizontal: 18,
+    justifyContent: 'center',
+  },
+  saveText: { ...font.semibold, color: colors.surface, fontSize: 14 },
   scroll: {
     alignItems: 'center',
-    paddingTop: 24,
+    paddingTop: 18,
     paddingBottom: 110,
     paddingHorizontal: 16,
+    backgroundColor: colors.background,
+    flexGrow: 1,
   },
   column: { width: '100%', maxWidth: layout.maxWidth },
-  heading: { fontSize: 26, fontWeight: '700', color: colors.navy, marginBottom: 20 },
-  card: {
+  xpCard: {
     backgroundColor: colors.surface,
     borderRadius: layout.radiusLg,
     borderWidth: 1,
     borderColor: colors.border,
-    paddingVertical: 26,
-    paddingHorizontal: 20,
-    alignItems: 'center',
+    padding: 18,
   },
-  avatarWrap: { alignItems: 'center' },
-  avatar: { width: 92, height: 92, borderRadius: 46, backgroundColor: colors.blueSoft },
-  avatarEmpty: { alignItems: 'center', justifyContent: 'center' },
-  avatarLetter: { fontSize: 36, fontWeight: '700', color: colors.blue },
-  avatarBadge: {
-    backgroundColor: colors.blueSoft,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    marginTop: 10,
+  xpTop: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  xpLabel: { ...font.medium, fontSize: 12, color: colors.inkSoft },
+  xpValue: { ...font.bold, fontSize: 20, color: colors.ink },
+  barTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.background,
+    marginTop: 12,
+    marginBottom: 8,
+    overflow: 'hidden',
   },
-  avatarBadgeText: { fontSize: 11, fontWeight: '700', color: colors.blue },
-  name: { fontSize: 22, fontWeight: '700', color: colors.navy, marginTop: 14 },
-  editLink: { fontSize: 13, color: colors.blue, fontWeight: '600', marginTop: 6 },
-  affiliation: { fontSize: 13, color: colors.faint, marginTop: 10 },
-  editRow: { flexDirection: 'row', gap: 10, marginTop: 16, width: '100%' },
-  input: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 15,
-    color: colors.navy,
-    backgroundColor: '#FBFCFE',
-  },
-  save: {
-    backgroundColor: colors.blue,
-    borderRadius: 10,
-    paddingHorizontal: 18,
-    justifyContent: 'center',
-  },
-  saveText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
-  stats: { flexDirection: 'row', gap: 10, marginTop: 14 },
+  barFill: { height: '100%', borderRadius: 3, backgroundColor: colors.marker },
+  stats: { flexDirection: 'row', gap: 9, marginTop: 10 },
   stat: {
     flex: 1,
     backgroundColor: colors.surface,
@@ -275,14 +321,21 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     alignItems: 'center',
   },
-  statValue: { fontSize: 22, fontWeight: '700', color: colors.navy },
-  statLabel: { fontSize: 11, color: colors.faint, marginTop: 4, textAlign: 'center' },
+  statValue: { ...font.bold, fontSize: 22, color: colors.ink },
+  statLabel: {
+    ...font.medium,
+    fontSize: 11,
+    color: colors.inkSoft,
+    marginTop: 4,
+    textAlign: 'center',
+  },
   sectionHeading: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: colors.navy,
-    marginTop: 30,
-    marginBottom: 12,
+    ...font.bold,
+    fontSize: 13,
+    color: colors.inkSoft,
+    letterSpacing: 0.4,
+    marginTop: 26,
+    marginBottom: 10,
   },
   settingsCard: {
     backgroundColor: colors.surface,
@@ -297,27 +350,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 14,
   },
-  settingLabel: { fontSize: 14, color: colors.navy },
-  settingValue: { fontSize: 14, color: colors.faint },
+  settingLabel: { ...font.regular, fontSize: 14, color: colors.ink },
+  settingValue: { ...font.regular, fontSize: 14, color: colors.inkSoft },
+  settingSignOut: { ...font.semibold, fontSize: 14, color: colors.alert },
+  settingSignIn: { ...font.semibold, fontSize: 14, color: colors.marker },
   divider: { height: 1, backgroundColor: colors.border },
-  note: { fontSize: 12, color: colors.faint, marginTop: 12, lineHeight: 18 },
-  signOut: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 10,
-    paddingVertical: 14,
-    alignItems: 'center',
-    marginTop: 24,
-    backgroundColor: colors.surface,
-  },
-  signOutText: { fontSize: 15, fontWeight: '600', color: colors.danger },
-  signIn: {
-    backgroundColor: colors.blue,
-    borderRadius: 10,
-    paddingVertical: 14,
-    alignItems: 'center',
-    marginTop: 24,
-  },
-  signInText: { fontSize: 15, fontWeight: '600', color: '#FFFFFF' },
+  note: { ...font.regular, fontSize: 12, color: colors.inkSoft, marginTop: 12, lineHeight: 18 },
   disabled: { opacity: 0.5 },
 })
