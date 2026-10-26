@@ -28,6 +28,9 @@ test('database rows restore dates, owner identity, and durable image URLs', () =
     expires_at: '2026-09-24T12:00:00Z', status: 'active' }
   const report = toReport(row)
   assert.equal(report.ownerId, 'owner')
+  assert.equal(report.ownerName, 'Unknown user')
+  assert.equal(toReport({ ...row, owner_name: '  Jane Doe  ' }).ownerName, 'Jane Doe')
+  assert.equal(toReport({ ...row, owner_name: ' ' }).ownerName, 'Unknown user')
   assert.equal(report.createdAt.toISOString(), row.created_at.replace('Z', '.000Z'))
   assert.equal(report.expiresAt.getTime() - report.createdAt.getTime(), 86400000)
   assert.equal(report.imageUri, 'https://example.test/owner/photo.jpeg')

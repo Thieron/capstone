@@ -45,7 +45,7 @@ export function scoreForUser(
   if (!ownerId) return scoreFrom(0, 0, 0)
   const mine = reports.filter((r) => r.ownerId === ownerId)
   const recovered = mine.filter((r) => r.status === 'resolved').length
-  const joined = requests.filter((q) => q.status === 'approved').length
+  const joined = requests.filter((q) => q.status === 'approved' && q.requesterId === ownerId).length
   return scoreFrom(mine.length, recovered, joined)
 }
 

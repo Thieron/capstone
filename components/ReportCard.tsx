@@ -90,6 +90,8 @@ export default function ReportCard({ report, showStatus, footer }: Props) {
               ) : null}
             </View>
 
+            <Text style={styles.author} numberOfLines={1}>Posted by {report.ownerName}</Text>
+
             <Text style={styles.text} numberOfLines={2}>
               {report.description}
             </Text>
@@ -196,6 +198,11 @@ const styles = StyleSheet.create({
     color: colors.inkMid,
     marginTop: 4,
     lineHeight: 20,
+  },
+  author: {
+    fontSize: 12,
+    color: colors.muted,
+    marginTop: 4,
   },
   metaRow: {
     flexDirection: 'row',
