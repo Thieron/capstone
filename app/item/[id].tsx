@@ -1,6 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
 import { reportError } from '../../lib/reports'
-import { useToast } from '../../context/ToastContext'
 import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
@@ -40,8 +39,7 @@ const ItemDetail = () => {
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const acting = useRef(false)
-  const { showToast } = useToast()
-  const message = () => showToast('Messaging is coming soon.')
+  const message = (requestId: string) => router.push(`/chat/${requestId}`)
 
   useFocusEffect(useCallback(() => {
     setActionError(null)
@@ -178,7 +176,7 @@ const ItemDetail = () => {
                   : 'The owner declined this request.'}
               </Text>
               {mine.status === 'approved' ? (
-                <TouchableOpacity accessibilityRole="button" style={styles.joinButton} onPress={message}>
+                <TouchableOpacity accessibilityRole="button" style={styles.joinButton} onPress={() => message(mine.id)}>
                   <Text style={styles.joinButtonText}>Message</Text>
                 </TouchableOpacity>
               ) : null}
@@ -225,7 +223,7 @@ const ItemDetail = () => {
                     </View>
                   ) : null}
                   {q.status === 'approved' ? (
-                    <TouchableOpacity accessibilityRole="button" style={styles.joinButton} onPress={message}>
+                    <TouchableOpacity accessibilityRole="button" style={styles.joinButton} onPress={() => message(q.id)}>
                       <Text style={styles.joinButtonText}>Message</Text>
                     </TouchableOpacity>
                   ) : null}
