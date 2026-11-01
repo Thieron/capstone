@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
+import NotifyReturn from '../../components/NotifyReturn'
 import { reportError } from '../../lib/reports'
 import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -176,9 +177,12 @@ const ItemDetail = () => {
                   : 'The owner declined this request.'}
               </Text>
               {mine.status === 'approved' ? (
-                <TouchableOpacity accessibilityRole="button" style={styles.joinButton} onPress={() => message(mine.id)}>
-                  <Text style={styles.joinButtonText}>Message</Text>
-                </TouchableOpacity>
+                <View style={styles.participantActions}>
+                  <TouchableOpacity accessibilityRole="button" style={[styles.joinButton, styles.participantMessage]} onPress={() => message(mine.id)}>
+                    <Text style={styles.joinButtonText}>Message</Text>
+                  </TouchableOpacity>
+                  <NotifyReturn key={`${userId}:${mine.id}`} requestId={mine.id} userId={userId} />
+                </View>
               ) : null}
             </View>
           ) : null}
@@ -240,6 +244,8 @@ const ItemDetail = () => {
 export default ItemDetail
 
 const styles = StyleSheet.create({
+  participantActions: { flexDirection: 'row', gap: 10, marginTop: 18 },
+  participantMessage: { flex: 1, marginTop: 0 },
   disabled: { opacity: 0.5 },
   error: { ...font.regular, color: colors.danger, marginTop: 12 },
   safeArea: { flex: 1, backgroundColor: colors.ink },
