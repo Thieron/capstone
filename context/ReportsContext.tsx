@@ -197,7 +197,9 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
   const extendReport = (id: string) => {
     const report = reports.find((item) => item.id === id)
     if (!report) return Promise.reject(new Error('Report not found. Refresh and try again.'))
-    return updateReport(id, { expires_at: new Date(report.expiresAt.getTime() + ONE_DAY).toISOString() })
+    // Extend from now if already expired so report is active again 
+    const base = Math.max(report.expiresAt.getTime(), Date.now())
+    return updateReport(id, { expires_at: new Date(base + ONE_DAY).toISOString() })
   }
 
   const getReport = (id: string) => reports.find((r) => r.id === id)
