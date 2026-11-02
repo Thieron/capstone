@@ -35,3 +35,59 @@ Validation:
   and use a second account: the report should remain in the feed but should not
   appear in the second account's My Reports. Sign back into the first account
   and verify resolve/extend changes survive a reload.
+
+## Report submitter names
+
+Run `supabase/migrations/202610210001_report_owner_names.sql` once in the shared
+Supabase SQL Editor, then reload the app. This adds “Posted by” to report cards,
+backfills existing reports from their owners' account metadata, and automatically
+captures the name for new reports. It prefers `full_name`, then `name`, then
+`username`; missing names display “Unknown user” without exposing email addresses.
+The name is a snapshot at posting time. Local profile-name edits are not persisted
+and do not change this snapshot. Profile navigation is not implemented; `owner_id`
+is retained for future profile links. Until the migration is applied, cards safely
+show “Unknown user”.
+
+## Search requests
+
+Run `supabase/migrations/202610210002_search_requests.sql` once in the shared
+Supabase SQL Editor, then reload the app. Requests now persist with the requester's
+account ID and account display-name snapshot. Only the requester and report owner
+can read a request; only the owner can approve/decline a pending request. Duplicate
+requests, joining your own report, and joining expired/resolved searches are blocked.
+The detail screen refreshes on focus and every 10 seconds while open. Approved
+requests show Message buttons for both participants, opening the shared chat screen.
+
+For local SQL checks, run `tests/search-requests.sql` after `tests/reports-database.sql`
+and `tests/report-owner-names.sql` on a fresh disposable test database. Test with two
+accounts in separate browsers/devices: request as the non-owner, approve/decline as
+the owner, and confirm that the requester sees the decision within 10 seconds.
+
+
+## Chat (Supabase Realtime)
+
+Run `supabase/migrations/202610260001_chat_messages.sql` once in the shared
+Supabase SQL Editor after the search-request migration. It creates private message
+storage, a participant-only profile lookup, and adds `chat_messages` to the
+`supabase_realtime` publication. Reload the app after applying it.
+
+Each approved request is one conversation. Both Message buttons open `/chat/<request-id>`.
+Messages persist in Postgres; INSERT notifications update the screen live. History
+is reconciled on opening, reconnecting, and returning to the foreground. Duplicate
+send responses/events are merged, and retries reuse a client message ID.
+
+The header shows the other participant's account name and Google/auth profile
+photo (initials if unavailable). Locally edited profile photos are not uploaded
+by this feature. Only the owner and approved requester can read/send. Chat remains
+available after a report is resolved, provided its request remains approved.
+No inbox, attachments, push notifications, typing indicators, or read receipts.
+
+Validation: `node --test tests/*.test.cjs` and `npx tsc --noEmit`.
+On a disposable local database, run `tests/chat-database.sql` after the report,
+owner-name, and search-request SQL tests. This checks permissions and persistence;
+it does not emulate the hosted Supabase Realtime service.
+
+Live acceptance check: open the same approved request with two accounts in separate
+browsers/devices, tap Message on both sides, and send in both directions. Verify
+left/right alignment, live arrival without refresh, saved history after reload,
+recovery after disconnecting, and denial of the chat URL for a third account.
