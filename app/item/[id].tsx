@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import NotifyReturn from '../../components/NotifyReturn'
 import { reportError } from '../../lib/reports'
 import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
@@ -6,6 +6,9 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useReports } from '../../context/ReportsContext'
+import { useToast } from '../../context/ToastContext'
+import { notifyUser } from '../../lib/notifications'
+import { supabase } from '../../lib/supabase'
 import { colors, layout } from '../../theme/colors'
 import { font } from '../../theme/type'
 
@@ -32,6 +35,22 @@ const ItemDetail = () => {
     loadError,
     refreshReports,
   } = useReports()
+  const { showToast } = useToast()
+  // Source / AI Citation
+  // Looks up the signed-in user's name to use as the join requester
+  // AI Use: Generated with Claude on 2026-10-25
+  // Prompt: replace the hard-coded requester with the signed-in user's name and include it in the notification
+
+  const [myName, setMyName] = useState('Someone')
+
+  useEffect(() => {
+    void supabase.auth.getSession().then(({ data: { session } }) => {
+      const user = session?.user
+      const name = [user?.user_metadata?.full_name, user?.user_metadata?.name, user?.email]
+        .find((value): value is string => typeof value === 'string' && value.trim().length > 0)
+      if (name) setMyName(name.trim())
+    })
+  }, [])
 
   const report = getReport(id)
   const requests = report ? requestsForReport(report.id) : []

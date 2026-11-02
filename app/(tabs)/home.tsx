@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useReports } from '../../context/ReportsContext'
+import { useNotifications } from '../../context/NotificationsContext'
 import ReportCard from '../../components/ReportCard'
 import { colors, layout } from '../../theme/colors'
 import { font } from '../../theme/type'
@@ -24,8 +25,7 @@ const Feed = () => {
   }
 
   const live = activeReports.filter((r) => r.expiresAt.getTime() > Date.now())
-  //placeholder for the number of unread notifications until we store them in the database
-  const unreadCount = 99
+  const { unreadCount } = useNotifications()
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -40,7 +40,7 @@ const Feed = () => {
               <Ionicons name="notifications-outline" size={24} color={colors.surface} />
               {unreadCount > 0 && (
                 <View style={styles.unreadBadge}>
-                  <Text style={styles.unreadText}>{unreadCount}</Text>
+                  <Text style={styles.unreadText}>{unreadCount > 99 ? '99+' : unreadCount}</Text>
                 </View>
               )}        
             </TouchableOpacity>
@@ -131,6 +131,7 @@ const styles = StyleSheet.create({
     right: -6,
     minWidth: 16,
     height: 16,
+    paddingHorizontal: 3,
     borderRadius: 8,
     backgroundColor: colors.alert,
     alignItems: 'center',

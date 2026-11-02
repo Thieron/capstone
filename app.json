@@ -31,7 +31,8 @@
           "iosUrlScheme": "com.googleusercontent.apps.placeholder"
         }
       ],
-      "expo-splash-screen"
+      "expo-splash-screen",
+      "expo-font"
     ],
     "extra": {
       "router": {},
