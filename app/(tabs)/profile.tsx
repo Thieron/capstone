@@ -18,6 +18,7 @@ import { useReports } from '../../context/ReportsContext'
 import { scoreFrom } from '../../lib/xp'
 import { colors, layout } from '../../theme/colors'
 import { font } from '../../theme/type'
+import LocationTest from '../../components/LocationTest'
 
 // Profile page. Sprint 1 deliverable, editable display name and picture.
 // Sign out logic carried over from Hanzhe's home screen implementation.
@@ -228,6 +229,13 @@ const Profile = () => {
           <Text style={styles.note}>
             Notifications and location settings become editable once Sprint 3 ships.
           </Text>
+
+          {/* Source / AI Citation
+              Temporary GPS test card for the lost-item proximity feature
+              AI Use: Generated with Claude on 2026-11-01
+              Prompt: create a ui component that retrieves the users gps location as a test */}
+          <Text style={styles.sectionHeading}>Location test</Text>
+          <LocationTest />
         </View>
       </ScrollView>
     </SafeAreaView>

@@ -32,7 +32,13 @@
         }
       ],
       "expo-splash-screen",
-      "expo-font"
+      "expo-font",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "PinIt uses your location to alert you when you're near a lost item."
+        }
+      ]
     ],
     "extra": {
       "router": {},

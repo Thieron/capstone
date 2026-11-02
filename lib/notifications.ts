@@ -59,6 +59,29 @@ export async function notifyUser(input: NotifyInput) {
   if (error) throw error
 }
 
+// Source / AI Citation
+// Sends the signed-in user a notification that they are inside a search zone
+// AI Use: Generated with Claude on 2026-11-02
+// Prompt: compare the current lat long to the map search zones and if it is in the zone notify users
+// notifyUser skips self-notifications on purpose, so this alert inserts directly.
+export const SEARCH_ZONE_TYPE = 'search_zone'
+
+export async function notifySearchZone(report: { id: string; title: string; location?: string | null }) {
+  const { data: { session } } = await supabase.auth.getSession()
+  const me = session?.user.id
+  if (!me) throw new Error('Sign in to get search zone alerts.')
+  const where = report.location?.trim() ? ` near ${report.location.trim()}` : ' nearby'
+  const { error } = await supabase.from('notifications').insert({
+    user_id: me,
+    actor_id: me,
+    type: SEARCH_ZONE_TYPE,
+    title: "You're near a lost item",
+    body: `${report.title} was lost${where}. Keep an eye out.`.slice(0, 1000),
+    report_id: report.id,
+  })
+  if (error) throw error
+}
+
 export async function fetchNotifications() {
   const { data, error } = await supabase.from('notifications').select('*')
     .order('created_at', { ascending: false }).limit(100)
