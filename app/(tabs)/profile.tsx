@@ -28,7 +28,7 @@ const Profile = () => {
   const { guest } = useLocalSearchParams<{ guest?: string }>()
   const isGuest = guest === '1'
 
-  const { myReports: reports, requests } = useReports()
+  const { myReports: reports, requests, userId } = useReports()
 
   const [name, setName] = useState(isGuest ? 'Guest' : 'User')
   const [draftName, setDraftName] = useState(isGuest ? 'Guest' : 'User')
@@ -68,7 +68,7 @@ const Profile = () => {
 
   const posted = reports.length
   const resolved = reports.filter((r) => r.status === 'resolved').length
-  const joined = requests.filter((q) => q.status === 'approved').length
+  const joined = requests.filter((q) => q.status === 'approved' && q.requesterId === userId).length
   const score = scoreFrom(posted, resolved, joined)
 
   const pickAvatar = async () => {

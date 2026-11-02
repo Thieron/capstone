@@ -1,24 +1,31 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import NotifyReturn from '../../components/NotifyReturn'
+import { reportError } from '../../lib/reports'
 import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { useLocalSearchParams, useRouter } from 'expo-router'
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useReports } from '../../context/ReportsContext'
 import { useToast } from '../../context/ToastContext'
 import { notifyUser } from '../../lib/notifications'
-import { reportError } from '../../lib/reports'
 import { supabase } from '../../lib/supabase'
 import { colors, layout } from '../../theme/colors'
 import { font } from '../../theme/type'
 
 // Detail view for a single lost item report.
 // Searchers request to join here, owners approve or decline.
+
+
 const ItemDetail = () => {
   const { id } = useLocalSearchParams<{ id: string }>()
   const router = useRouter()
   // No history after a web refresh or deep link, so default back to home.
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/home'))
   const {
+    userId,
+    requestsLoading,
+    requestsError,
+    refreshRequests,
     getReport,
     requestToJoin,
     approveRequest,
@@ -47,26 +54,29 @@ const ItemDetail = () => {
 
   const report = getReport(id)
   const requests = report ? requestsForReport(report.id) : []
-  const mine = requests.find((q) => q.requesterName === myName)
+  const isOwner = !!userId && report?.ownerId === userId
+  const mine = requests.find((q) => q.requesterId === userId)
+  const [busy, setBusy] = useState(false)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const acting = useRef(false)
+  const message = (requestId: string) => router.push(`/chat/${requestId}`)
 
-  // Source / AI Citation
-  // Sends a join request and notifies the report's owner with notifyUser
-  // AI Use: Generated with Claude on 2026-10-24
-  // Prompt: implement step 6, calling notifyUser from the "Join this search" action to notify the report owner
-  const joinSearch = async () => {
-    if (!report) return
-    requestToJoin(report.id, myName)
-    try {
-      await notifyUser({
-        userId: report.ownerId,
-        type: 'join_request',
-        title: `${myName} wants to join your search`,
-        body: report.title,
-        reportId: report.id,
-      })
-    } catch (error) {
-      showToast(`Could not notify the owner: ${reportError(error)}`)
-    }
+  useFocusEffect(useCallback(() => {
+    setActionError(null)
+    void refreshRequests()
+    // Poll while the detail page is open so the other participant sees decisions.
+    const timer = setInterval(() => { void refreshRequests() }, 10000)
+    return () => clearInterval(timer)
+  }, [refreshRequests, userId, id]))
+
+  const act = async (action: () => Promise<void>) => {
+    if (acting.current) return
+    acting.current = true
+    setBusy(true)
+    setActionError(null)
+    try { await action() }
+    catch (error) { setActionError(reportError(error)) }
+    finally { acting.current = false; setBusy(false) }
   }
 
   if (!report) {
@@ -125,6 +135,10 @@ const ItemDetail = () => {
 
           <View style={styles.metaCard}>
             <View style={styles.metaRow}>
+              <Text style={styles.metaLabel}>Posted by</Text>
+              <Text style={styles.metaValue}>{report.ownerName}</Text>
+            </View>
+            <View style={styles.metaRow}>
               <Text style={styles.metaLabel}>Last seen</Text>
               <Text style={styles.metaValue}>{report.location || 'Not specified'}</Text>
             </View>
@@ -158,74 +172,88 @@ const ItemDetail = () => {
             </View>
           </View>
 
-          {mine ? (
-            <View
-              style={[
-                styles.banner,
-                mine.status === 'approved' ? styles.bannerOk : null,
-                mine.status === 'declined' ? styles.bannerNo : null,
-              ]}
-            >
+          {actionError ? <Text accessibilityRole="alert" style={styles.error}>{actionError}</Text> : null}
+          {requestsError ? (
+            <TouchableOpacity onPress={() => void refreshRequests()}>
+              <Text style={styles.error}>Could not load search requests. Tap to retry.</Text>
+            </TouchableOpacity>
+          ) : null}
+          {requestsLoading ? <Text style={styles.sectionNote}>Checking search requests…</Text> : null}
+
+          {!isOwner && !userId ? (
+            <TouchableOpacity style={styles.joinButton} onPress={() => router.push('/')}>
+              <Text style={styles.joinButtonText}>Sign in to join this search</Text>
+            </TouchableOpacity>
+          ) : null}
+
+          {!isOwner && userId && mine ? (
+            <View style={[styles.banner, mine.status === 'approved' ? styles.bannerOk : null]}>
               <Text style={styles.bannerText}>
                 {mine.status === 'pending'
                   ? 'Request sent. Waiting for the owner to approve.'
                   : mine.status === 'approved'
-                    ? 'You are in this search. You can message the owner.'
-                    : 'The owner declined this request.'}
+                  ? 'Your request was approved. You are in this search.'
+                  : 'The owner declined this request.'}
               </Text>
-            </View>
-          ) : (
-            <TouchableOpacity
-              style={styles.joinButton}
-              onPress={() => void joinSearch()}
-            >
-              <Text style={styles.joinButtonText}>Join this search</Text>
-            </TouchableOpacity>
-          )}
-
-          <Text style={styles.sectionHeading}>Search requests ({requests.length})</Text>
-          <Text style={styles.sectionNote}>
-            Only the person who posted this can approve people.
-          </Text>
-
-          {requests.length === 0 ? (
-            <Text style={styles.empty}>No one has asked to join yet.</Text>
-          ) : (
-            requests.map((q) => (
-              <View key={q.id} style={styles.requestCard}>
-                <View style={styles.requestTop}>
-                  <View style={styles.avatar}>
-                    <Text style={styles.avatarText}>
-                      {q.requesterName.charAt(0).toUpperCase()}
-                    </Text>
-                  </View>
-                  <View style={styles.requestBody}>
-                    <Text style={styles.requestName}>{q.requesterName}</Text>
-                    <Text style={styles.requestMeta}>
-                      {q.status === 'pending' ? 'Awaiting approval' : q.status}
-                    </Text>
-                  </View>
+              {mine.status === 'approved' ? (
+                <View style={styles.participantActions}>
+                  <TouchableOpacity accessibilityRole="button" style={[styles.joinButton, styles.participantMessage]} onPress={() => message(mine.id)}>
+                    <Text style={styles.joinButtonText}>Message</Text>
+                  </TouchableOpacity>
+                  <NotifyReturn key={`${userId}:${mine.id}`} requestId={mine.id} userId={userId} />
                 </View>
+              ) : null}
+            </View>
+          ) : null}
 
-                {q.status === 'pending' ? (
-                  <View style={styles.requestActions}>
-                    <TouchableOpacity
-                      style={[styles.action, styles.approve]}
-                      onPress={() => approveRequest(q.id)}
-                    >
-                      <Text style={styles.approveText}>Approve</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[styles.action, styles.decline]}
-                      onPress={() => declineRequest(q.id)}
-                    >
-                      <Text style={styles.declineText}>Decline</Text>
-                    </TouchableOpacity>
+          {!isOwner && userId && !mine && !requestsLoading && !requestsError ? (
+            report.status === 'active' && report.expiresAt.getTime() > Date.now() ? (
+              <TouchableOpacity style={[styles.joinButton, busy && styles.disabled]} disabled={busy}
+                onPress={() => void act(() => requestToJoin(report.id))}>
+                <Text style={styles.joinButtonText}>{busy ? 'Sending…' : 'Request to join this search'}</Text>
+              </TouchableOpacity>
+            ) : <Text style={styles.sectionNote}>This search is no longer accepting requests.</Text>
+          ) : null}
+
+          {isOwner ? (
+            <>
+              <Text style={styles.sectionHeading}>Search requests ({requests.length})</Text>
+              <Text style={styles.sectionNote}>Approve someone to let them join your search.</Text>
+              {!requestsLoading && !requestsError && requests.length === 0 ? (
+                <Text style={styles.empty}>No one has asked to join yet.</Text>
+              ) : null}
+              {requests.map((q) => (
+                <View key={q.id} style={styles.requestCard}>
+                  <View style={styles.requestTop}>
+                    <View style={styles.avatar}>
+                      <Text style={styles.avatarText}>{q.requesterName.charAt(0).toUpperCase()}</Text>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.requestName}>{q.requesterName}</Text>
+                      <Text style={styles.requestMeta}>{q.status === 'pending' ? 'Awaiting approval' : q.status}</Text>
+                    </View>
                   </View>
-                ) : null}
-              </View>
-            ))
-          )}
+                  {q.status === 'pending' ? (
+                    <View style={styles.requestActions}>
+                      <TouchableOpacity disabled={busy} style={[styles.action, styles.approve, busy && styles.disabled]}
+                        onPress={() => void act(() => approveRequest(q.id))}>
+                        <Text style={styles.approveText}>Approve</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity disabled={busy} style={[styles.action, styles.decline, busy && styles.disabled]}
+                        onPress={() => void act(() => declineRequest(q.id))}>
+                        <Text style={styles.declineText}>Decline</Text>
+                      </TouchableOpacity>
+                    </View>
+                  ) : null}
+                  {q.status === 'approved' ? (
+                    <TouchableOpacity accessibilityRole="button" style={styles.joinButton} onPress={() => message(q.id)}>
+                      <Text style={styles.joinButtonText}>Message</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+              ))}
+            </>
+          ) : null}
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -235,6 +263,10 @@ const ItemDetail = () => {
 export default ItemDetail
 
 const styles = StyleSheet.create({
+  participantActions: { flexDirection: 'row', gap: 10, marginTop: 18 },
+  participantMessage: { flex: 1, marginTop: 0 },
+  disabled: { opacity: 0.5 },
+  error: { ...font.regular, color: colors.danger, marginTop: 12 },
   safeArea: { flex: 1, backgroundColor: colors.ink },
   band: {
     backgroundColor: colors.ink,
