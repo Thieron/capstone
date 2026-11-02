@@ -79,6 +79,46 @@ const ItemDetail = () => {
     finally { acting.current = false; setBusy(false) }
   }
 
+  // Source / AI Citation
+  // Sends a join request, then notifies the report's owner with notifyUser
+  // AI Use: Generated with Claude on 2026-11-01
+  // Prompt: create a function that sends a join request and notifies the owner of the report with notifyUser
+  const joinSearch = async () => {
+    if (!report) return
+    await requestToJoin(report.id)
+    try {
+      await notifyUser({
+        userId: report.ownerId,
+        type: 'join_request',
+        title: `${myName} wants to join your search`,
+        body: report.title,
+        reportId: report.id,
+      })
+    } catch (error) {
+      showToast(`Could not notify the owner: ${reportError(error)}`)
+    }
+  }
+
+  // Source / AI Citation
+  // Approves or declines a join request, then notifies the requester with notifyUser
+  // AI Use: Generated with Claude on 2026-11-01
+  // Prompt: create a function that approves or declines a join request and notifies the requester with notifyUser
+  const decideRequest = async (requestId: string, requesterId: string, approved: boolean) => {
+    if (!report) return
+    await (approved ? approveRequest(requestId) : declineRequest(requestId))
+    try {
+      await notifyUser({
+        userId: requesterId,
+        type: approved ? 'request_approved' : 'request_declined',
+        title: approved ? 'Your request to join was approved' : 'Your request to join was declined',
+        body: report.title,
+        reportId: report.id,
+      })
+    } catch (error) {
+      showToast(`Could not notify the requester: ${reportError(error)}`)
+    }
+  }
+
   if (!report) {
     return (
       <SafeAreaView style={styles.safeArea}>
@@ -209,7 +249,7 @@ const ItemDetail = () => {
           {!isOwner && userId && !mine && !requestsLoading && !requestsError ? (
             report.status === 'active' && report.expiresAt.getTime() > Date.now() ? (
               <TouchableOpacity style={[styles.joinButton, busy && styles.disabled]} disabled={busy}
-                onPress={() => void act(() => requestToJoin(report.id))}>
+                onPress={() => void act(joinSearch)}>
                 <Text style={styles.joinButtonText}>{busy ? 'Sending…' : 'Request to join this search'}</Text>
               </TouchableOpacity>
             ) : <Text style={styles.sectionNote}>This search is no longer accepting requests.</Text>
@@ -236,11 +276,11 @@ const ItemDetail = () => {
                   {q.status === 'pending' ? (
                     <View style={styles.requestActions}>
                       <TouchableOpacity disabled={busy} style={[styles.action, styles.approve, busy && styles.disabled]}
-                        onPress={() => void act(() => approveRequest(q.id))}>
+                        onPress={() => void act(() => decideRequest(q.id, q.requesterId, true))}>
                         <Text style={styles.approveText}>Approve</Text>
                       </TouchableOpacity>
                       <TouchableOpacity disabled={busy} style={[styles.action, styles.decline, busy && styles.disabled]}
-                        onPress={() => void act(() => declineRequest(q.id))}>
+                        onPress={() => void act(() => decideRequest(q.id, q.requesterId, false))}>
                         <Text style={styles.declineText}>Decline</Text>
                       </TouchableOpacity>
                     </View>
