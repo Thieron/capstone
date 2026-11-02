@@ -4,6 +4,7 @@ import {
   Image,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   TouchableOpacity,
@@ -18,7 +19,11 @@ import { useReports } from '../../context/ReportsContext'
 import { scoreFrom } from '../../lib/xp'
 import { colors, layout } from '../../theme/colors'
 import { font } from '../../theme/type'
-import LocationTest from '../../components/LocationTest'
+import { useLocationPoll } from '../../lib/useLocationPoll'
+import { useSearchZoneAlerts } from '../../lib/useSearchZoneAlerts'
+import AsyncStorage from '@react-native-async-storage/async-storage'
+
+const LOCATION_KEY = 'settings.locationAccess'
 
 // Profile page. Sprint 1 deliverable, editable display name and picture.
 // Sign out logic carried over from Hanzhe's home screen implementation.
@@ -36,6 +41,19 @@ const Profile = () => {
   const [editing, setEditing] = useState(false)
   const [avatar, setAvatar] = useState<string | null>(null)
   const [signingOut, setSigningOut] = useState(false)
+  const { coords, updatedAt, polling, error: locationError, start, stop } = useLocationPoll()
+  useSearchZoneAlerts(coords, updatedAt)
+
+  // Remember the Location access switch across app restarts.
+  useEffect(() => {
+    AsyncStorage.getItem(LOCATION_KEY).then((v) => { if (v === '1') void start() }).catch(() => {})
+  }, [start])
+
+  const toggleLocation = (on: boolean) => {
+    AsyncStorage.setItem(LOCATION_KEY, on ? '1' : '0').catch(() => {})
+    if (on) void start()
+    else stop()
+  }
 
   useEffect(() => {
     let active = true
@@ -201,8 +219,15 @@ const Profile = () => {
             <View style={styles.divider} />
             <View style={styles.settingRow}>
               <Text style={styles.settingLabel}>Location access</Text>
-              <Text style={styles.settingValue}>While using app</Text>
+              <Switch
+                value={polling}
+                onValueChange={toggleLocation}
+                trackColor={{ true: colors.marker }}
+              />
             </View>
+            {locationError ? (
+              <Text style={[styles.note, styles.locationError]}>{locationError}</Text>
+            ) : null}
             <View style={styles.divider} />
             <View style={styles.settingRow}>
               <Text style={styles.settingLabel}>Search radius</Text>
@@ -226,16 +251,12 @@ const Profile = () => {
             )}
           </View>
 
-          <Text style={styles.note}>
-            Notifications and location settings become editable once Sprint 3 ships.
-          </Text>
-
           {/* Source / AI Citation
               Temporary GPS test card for the lost-item proximity feature
               AI Use: Generated with Claude on 2026-11-01
               Prompt: create a ui component that retrieves the users gps location as a test */}
-          <Text style={styles.sectionHeading}>Location test</Text>
-          <LocationTest />
+          {/* <Text style={styles.sectionHeading}>Location test</Text>
+          <LocationTest /> */}
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -365,4 +386,5 @@ const styles = StyleSheet.create({
   divider: { height: 1, backgroundColor: colors.border },
   note: { ...font.regular, fontSize: 12, color: colors.inkSoft, marginTop: 12, lineHeight: 18 },
   disabled: { opacity: 0.5 },
+  locationError: { color: colors.alert, marginTop: 0, marginBottom: 10 },
 })
