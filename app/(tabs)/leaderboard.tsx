@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { supabase } from '../../lib/supabase'
@@ -8,8 +8,13 @@ import { buildLeaderboard, displayNameFor } from '../../lib/xp'
 import { colors, layout } from '../../theme/colors'
 import { font } from '../../theme/type'
 
+type Props = {
+  // Set when Ranks opens as a slide-over from Profile; shows a back button.
+  onClose?: () => void
+}
+
 // Ranks users by XP earned from posting and recovering items.
-const Leaderboard = () => {
+const Leaderboard = ({ onClose }: Props) => {
   const { reports, refreshReports } = useReports()
   const [userId, setUserId] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -41,13 +46,26 @@ const Leaderboard = () => {
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.band}>
         <View style={styles.bandInner}>
-          <Text style={styles.bandTitle}>Ranks</Text>
-          <Text style={styles.bandSub}>XP from posting and recovering items</Text>
+          {onClose ? (
+            <TouchableOpacity
+              style={styles.backButton}
+              onPress={onClose}
+              hitSlop={12}
+              accessibilityRole="button"
+              accessibilityLabel="Back to profile"
+            >
+              <Ionicons name="chevron-back" size={26} color={colors.surface} />
+            </TouchableOpacity>
+          ) : null}
+          <View style={styles.bandText}>
+            <Text style={styles.bandTitle}>Ranks</Text>
+            <Text style={styles.bandSub}>XP from posting and recovering items</Text>
+          </View>
         </View>
       </View>
 
       <ScrollView
-        contentContainerStyle={styles.scroll}
+        contentContainerStyle={[styles.scroll, onClose ? styles.scrollPanel : null]}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.marker} />
         }
@@ -136,7 +154,16 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 22,
   },
-  bandInner: { width: '100%', maxWidth: layout.maxWidth },
+  bandInner: {
+    width: '100%',
+    maxWidth: layout.maxWidth,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  bandText: { flex: 1 },
+  // Negative margin lines the chevron's glyph up with the column edge.
+  backButton: { marginLeft: -6 },
   bandTitle: { ...font.bold, fontSize: 25, color: colors.surface, letterSpacing: -0.5 },
   bandSub: { ...font.medium, fontSize: 13, color: '#9AA3BA', marginTop: 2 },
   scroll: {
@@ -147,6 +174,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
     flexGrow: 1,
   },
+  // No tab bar under the slide-over, so less bottom padding is needed.
+  scrollPanel: { paddingBottom: 40 },
   column: { width: '100%', maxWidth: layout.maxWidth },
   myCard: {
     backgroundColor: colors.surface,

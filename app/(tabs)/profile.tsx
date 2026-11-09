@@ -22,6 +22,8 @@ import { font } from '../../theme/type'
 import { useLocationPoll } from '../../lib/useLocationPoll'
 import { useSearchZoneAlerts } from '../../lib/useSearchZoneAlerts'
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import SlideOver from '../../components/SlideOver'
+import Leaderboard from './leaderboard'
 
 const LOCATION_KEY = 'settings.locationAccess'
 
@@ -41,16 +43,18 @@ const Profile = () => {
   const [editing, setEditing] = useState(false)
   const [avatar, setAvatar] = useState<string | null>(null)
   const [signingOut, setSigningOut] = useState(false)
+  // Ranks opens as a slide-over from the XP card instead of its own tab.
+  const [ranksOpen, setRanksOpen] = useState(false)
   const { coords, updatedAt, polling, error: locationError, start, stop } = useLocationPoll()
   useSearchZoneAlerts(coords, updatedAt)
 
   // Remember the Location access switch across app restarts.
   useEffect(() => {
-    AsyncStorage.getItem(LOCATION_KEY).then((v) => { if (v === '1') void start() }).catch(() => {})
+    AsyncStorage.getItem(LOCATION_KEY).then((v) => { if (v === '1') void start() }).catch(() => { })
   }, [start])
 
   const toggleLocation = (on: boolean) => {
-    AsyncStorage.setItem(LOCATION_KEY, on ? '1' : '0').catch(() => {})
+    AsyncStorage.setItem(LOCATION_KEY, on ? '1' : '0').catch(() => { })
     if (on) void start()
     else stop()
   }
@@ -113,7 +117,7 @@ const Profile = () => {
     try {
       // Clear the native Google session so the account picker shows next time.
       // Skipped on web and in Expo Go; ignore errors if the user never used Google.
-      await googleSignin?.GoogleSignin.signOut().catch(() => {})
+      await googleSignin?.GoogleSignin.signOut().catch(() => { })
 
       const { error } = await supabase.auth.signOut()
       if (error) {
@@ -180,7 +184,7 @@ const Profile = () => {
           <TouchableOpacity
             style={styles.xpCard}
             activeOpacity={0.8}
-            onPress={() => router.push('/leaderboard')}
+            onPress={() => setRanksOpen(true)}
           >
             <View style={styles.xpTop}>
               <Text style={styles.xpLabel}>Level {score.level}</Text>
@@ -259,6 +263,10 @@ const Profile = () => {
           <LocationTest /> */}
         </View>
       </ScrollView>
+
+      <SlideOver visible={ranksOpen} onClose={() => setRanksOpen(false)}>
+        <Leaderboard onClose={() => setRanksOpen(false)} />
+      </SlideOver>
     </SafeAreaView>
   )
 }
