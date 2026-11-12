@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { useRef, useState } from 'react'
+import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
@@ -14,9 +14,11 @@ import { font } from '../../theme/type'
 // Personal reports page. Owners resolve or extend their own reports here.
 const MyReports = () => {
   const router = useRouter()
-  const { myReports: reports, resolveReport, extendReport, loading, loadError, refreshReports } = useReports()
+  const { myReports: reports, deleteReport, resolveReport, extendReport, loading, loadError, refreshReports } = useReports()
   const { showToast } = useToast()
 
+  const [deleting, setDeleting] = useState<{ id: string; title: string } | null>(null)
+  const deletingNow = useRef(false)
   const [pending, setPending] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
 
@@ -34,6 +36,26 @@ const MyReports = () => {
     }
   }
 
+  const confirmDelete = async () => {
+    if (!deleting || deletingNow.current || pending) return
+    deletingNow.current = true
+    setPending(true)
+    setSaveError(null)
+    try {
+      await deleteReport(deleting.id)
+      setDeleting(null)
+      showToast('Report deleted')
+    } catch (error) { setSaveError(reportError(error)) }
+    finally { deletingNow.current = false; setPending(false) }
+  }
+  const deleteButton = (report: { id: string; title: string }) => (
+    <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Delete ${report.title}`}
+      disabled={pending} style={[styles.action, styles.delete, pending && styles.disabled]}
+      onPress={() => { setSaveError(null); setDeleting(report) }}>
+      <Text style={styles.deleteText}>Delete</Text>
+    </TouchableOpacity>
+  )
+
   const active = reports.filter((r) => r.status === 'active')
   const resolved = reports.filter((r) => r.status === 'resolved')
 
@@ -42,7 +64,7 @@ const MyReports = () => {
       <View style={styles.band}>
         <View style={styles.bandInner}>
           <Text style={styles.bandTitle}>My reports</Text>
-          <Text style={styles.bandSub}>Resolve or extend what you posted</Text>
+          <Text style={styles.bandSub}>Manage what you posted</Text>
         </View>
       </View>
 
@@ -99,6 +121,7 @@ const MyReports = () => {
                       >
                         <Text style={styles.extendText}>Extend 24h</Text>
                       </TouchableOpacity>
+                      {deleteButton(report)}
                     </>
                   }
                 />
@@ -110,12 +133,29 @@ const MyReports = () => {
             <>
               <Text style={styles.sectionHeading}>Recovered ({resolved.length})</Text>
               {resolved.map((report) => (
-                <ReportCard key={report.id} report={report} showStatus />
+                <ReportCard key={report.id} report={report} showStatus footer={deleteButton(report)} />
               ))}
             </>
           ) : null}
         </View>
       </ScrollView>
+      <Modal visible={!!deleting} transparent animationType="fade" onRequestClose={() => { if (!pending) setDeleting(null) }}>
+        <View style={styles.overlay}>
+          <View style={styles.dialog} accessibilityViewIsModal>
+            <Text style={styles.dialogTitle}>Delete this report?</Text>
+            <Text style={styles.dialogBody}>“{deleting?.title}” and its search requests and chat messages will be permanently deleted. This cannot be undone.</Text>
+            {saveError ? <Text accessibilityRole="alert" style={styles.errorText}>{saveError}</Text> : null}
+            <View style={styles.dialogActions}>
+              <TouchableOpacity disabled={pending} style={[styles.action, styles.extend]} onPress={() => setDeleting(null)}>
+                <Text style={styles.extendText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity accessibilityRole="button" disabled={pending} style={[styles.action, styles.delete, pending && styles.disabled]} onPress={() => void confirmDelete()}>
+                <Text style={styles.deleteText}>{pending ? 'Deleting…' : 'Delete report'}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   )
 }
@@ -123,6 +163,13 @@ const MyReports = () => {
 export default MyReports
 
 const styles = StyleSheet.create({
+  delete: { backgroundColor: colors.alertSoft },
+  deleteText: { ...font.bold, color: colors.alert, fontSize: 13 },
+  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', alignItems: 'center', padding: 20 },
+  dialog: { width: '100%', maxWidth: 420, backgroundColor: colors.surface, borderRadius: 14, padding: 22, gap: 16 },
+  dialogTitle: { ...font.bold, color: colors.ink, fontSize: 20 },
+  dialogBody: { ...font.regular, color: colors.inkMid, fontSize: 15, lineHeight: 22 },
+  dialogActions: { flexDirection: 'row', gap: 12 },
   safeArea: { flex: 1, backgroundColor: colors.ink },
   band: {
     backgroundColor: colors.ink,

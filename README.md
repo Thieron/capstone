@@ -91,3 +91,16 @@ Live acceptance check: open the same approved request with two accounts in separ
 browsers/devices, tap Message on both sides, and send in both directions. Verify
 left/right alignment, live arrival without refresh, saved history after reload,
 recovery after disconnecting, and denial of the chat URL for a third account.
+
+## Delete reports
+
+Apply `supabase/migrations/202611110001_delete_reports.sql` once in the shared
+Supabase SQL Editor. Owners can delete searching or recovered reports from My
+Reports after confirming. Database policies prevent other accounts from deleting.
+Deletion is permanent and cascades to search requests, chat messages, and linked
+report notifications. The client also attempts to remove the report photo from
+Storage after deleting the database row; failed photo cleanup is logged and does
+not undo deletion. No live data was deleted during development tests.
+
+Local database verification: run `tests/delete-reports.sql` after the existing
+report, owner-name, search-request, and chat SQL tests on a disposable database.
