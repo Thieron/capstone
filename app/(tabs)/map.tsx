@@ -1,6 +1,7 @@
+import { useCallback } from 'react'
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { useRouter } from 'expo-router'
+import { useFocusEffect, useRouter } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import CampusMap from '../../components/CampusMap'
 import { useReports } from '../../context/ReportsContext'
@@ -12,7 +13,8 @@ import { font } from '../../theme/type'
 // below the map but cannot be plotted.
 const MapScreen = () => {
   const router = useRouter()
-  const { activeReports } = useReports()
+  const { activeReports, refreshReports } = useReports()
+  useFocusEffect(useCallback(() => { void refreshReports() }, [refreshReports]))
 
   const live = activeReports.filter((r) => r.expiresAt.getTime() > Date.now())
 

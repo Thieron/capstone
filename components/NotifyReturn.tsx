@@ -2,21 +2,22 @@ import { useEffect, useRef, useState } from 'react'
 import { Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { supabase } from '../lib/supabase'
 import { reportError } from '../lib/reports'
+import { useReports } from '../context/ReportsContext'
 import { useToast } from '../context/ToastContext'
 import { colors } from '../theme/colors'
 import { font } from '../theme/type'
 
 const RETURN_LOCATION = 'Newcomb Hall First-Floor Information Desk'
 
-// Only mounted for the approved requester. Existing chat RLS protects the send.
-export default function NotifyReturn({ requestId, userId }: { requestId: string; userId: string }) {
+// The database verifies approved non-owner participation before recording a drop-off.
+export default function NotifyReturn({ reportId }: { reportId: string }) {
   const [open, setOpen] = useState(false)
   const [selected, setSelected] = useState(false)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const inFlight = useRef(false)
-  const clientId = useRef<string | null>(null)
   const mounted = useRef(true)
+  const { refreshReports } = useReports()
   const { showToast } = useToast()
   useEffect(() => {
     mounted.current = true
@@ -28,25 +29,14 @@ export default function NotifyReturn({ requestId, userId }: { requestId: string;
     inFlight.current = true
     setSending(true)
     setError(null)
-    // Keep the same ID after a failed/uncertain send, including closing/reopening.
-    clientId.current ??= `return-${Date.now()}-${Math.random().toString(36).slice(2)}`
     try {
-      const { error: sendError } = await supabase.from('chat_messages').insert({
-        request_id: requestId,
-        sender_id: userId,
-        client_id: clientId.current,
-        body: `I found the item. Return location: ${RETURN_LOCATION}.`,
-      })
-      if (sendError?.code === '23505') {
-        const { data, error: lookupError } = await supabase.from('chat_messages').select('id')
-          .eq('request_id', requestId).eq('sender_id', userId).eq('client_id', clientId.current).single()
-        if (lookupError || !data) throw lookupError ?? sendError
-      } else if (sendError) throw sendError
+      const { error: sendError } = await supabase.rpc('confirm_report_dropoff', { report_id_input: reportId })
+      if (sendError) throw sendError
+      await refreshReports()
       if (mounted.current) {
-        clientId.current = null
         setOpen(false)
         setSelected(false)
-        showToast('Return location sent in chat.')
+        showToast('Item marked ready for pickup.')
       }
     } catch (err) {
       if (mounted.current) setError(reportError(err))
@@ -64,7 +54,7 @@ export default function NotifyReturn({ requestId, userId }: { requestId: string;
       <View style={styles.overlay}>
         <View style={styles.dialog} accessibilityViewIsModal>
           <Text accessibilityRole="header" style={styles.title}>Notify return</Text>
-          <Text style={styles.description}>Select the return location. Confirming sends this location to the item owner in your chat.</Text>
+          <Text style={styles.description}>Select where you have already dropped off the item. Confirming ends the active search and shares the location in chat.</Text>
           <TouchableOpacity accessibilityRole="radio" accessibilityState={{ checked: selected, disabled: sending }}
             disabled={sending} onPress={() => setSelected(true)} style={[styles.location, selected && styles.selected]}>
             <Text style={styles.radio}>{selected ? '●' : '○'}</Text>
@@ -77,7 +67,7 @@ export default function NotifyReturn({ requestId, userId }: { requestId: string;
             </TouchableOpacity>
             <TouchableOpacity accessibilityRole="button" disabled={!selected || sending} onPress={() => void confirm()}
               style={[styles.confirm, (!selected || sending) && styles.disabled]}>
-              <Text style={styles.confirmText}>{sending ? 'Sending…' : 'Confirm return'}</Text>
+              <Text style={styles.confirmText}>{sending ? 'Sending…' : "I've dropped it off"}</Text>
             </TouchableOpacity>
           </View>
         </View>

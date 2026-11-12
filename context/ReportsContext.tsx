@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import { reportError, toReport, uploadReportPhoto } from '../lib/reports'
 
 export type Report = {
+  returnLocation: string | null
   ownerId: string
   ownerName: string
   id: string
@@ -18,7 +19,7 @@ export type Report = {
   imageUri: string | null
   createdAt: Date
   expiresAt: Date
-  status: 'active' | 'resolved'
+  status: 'active' | 'ready_for_pickup' | 'resolved'
 }
 
 export type JoinRequest = {
@@ -56,6 +57,8 @@ type ReportsContextType = {
   activeReports: Report[]
   requests: JoinRequest[]
   addReport: (input: NewReportInput) => Promise<void>
+  reopenReport: (id: string) => Promise<void>
+  deleteReport: (id: string) => Promise<void>
   resolveReport: (id: string) => Promise<void>
   extendReport: (id: string) => Promise<void>
   getReport: (id: string) => Report | undefined
@@ -193,6 +196,42 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  const deleteReport = async (id: string) => {
+    const owner = currentUser.current
+    if (!owner || reports.find((report) => report.id === id)?.ownerId !== owner) {
+      throw new Error('Only the owner can delete this report.')
+    }
+    const { data, error } = await supabase.from('lost_reports').delete()
+      .eq('id', id).eq('owner_id', owner).select('id, image_path').single()
+    if (error) throw error
+    if (owner === currentUser.current) {
+      ++generation.current
+      ++requestGeneration.current
+      setReports((previous) => previous.filter((report) => report.id !== id))
+      setRequests((previous) => previous.filter((request) => request.reportId !== id))
+      setLoading(false)
+      setRequestsLoading(false)
+      await refreshReports()
+    }
+    // Storage is separate from the database cascade. A cleanup failure must not
+    // report the already-committed deletion as failed.
+    if (data.image_path && owner === currentUser.current) {
+      try {
+        const { error: photoError } = await supabase.storage.from('report-photos').remove([data.image_path])
+        if (photoError) console.warn('Deleted report photo cleanup failed', photoError.message)
+      } catch { console.warn('Deleted report photo cleanup failed') }
+    }
+  }
+
+  const reopenReport = async (id: string) => {
+    if (!currentUser.current || reports.find((r) => r.id === id)?.ownerId !== currentUser.current) {
+      throw new Error('Only the owner can reopen this search.')
+    }
+    const { error } = await supabase.rpc('reopen_report_search', { report_id_input: id })
+    if (error) throw error
+    await refreshReports()
+  }
+
   const resolveReport = (id: string) => updateReport(id, { status: 'resolved' })
   const extendReport = (id: string) => {
     const report = reports.find((item) => item.id === id)
@@ -265,6 +304,8 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
         activeReports,
         requests,
         addReport,
+        reopenReport,
+        deleteReport,
         resolveReport,
         extendReport,
         getReport,

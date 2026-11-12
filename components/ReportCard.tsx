@@ -12,9 +12,10 @@ type Props = {
   footer?: ReactNode
 }
 
-type State = 'recovered' | 'expired' | 'urgent' | 'active'
+type State = 'ready_for_pickup' | 'recovered' | 'expired' | 'urgent' | 'active'
 
 function stateOf(report: Report): State {
+  if (report.status === 'ready_for_pickup') return 'ready_for_pickup'
   if (report.status === 'resolved') return 'recovered'
   const msLeft = report.expiresAt.getTime() - Date.now()
   if (msLeft <= 0) return 'expired'
@@ -32,6 +33,7 @@ function timeLeft(expiresAt: Date) {
 }
 
 const EDGE: Record<State, string> = {
+  ready_for_pickup: '#276CA3',
   recovered: colors.recovered,
   expired: colors.expired,
   urgent: colors.alert,
@@ -39,6 +41,7 @@ const EDGE: Record<State, string> = {
 }
 
 const LABEL: Record<State, string> = {
+  ready_for_pickup: 'Ready for pickup',
   recovered: 'Recovered',
   expired: 'Expired',
   urgent: 'Ending soon',
@@ -46,6 +49,7 @@ const LABEL: Record<State, string> = {
 }
 
 const PILL_BG: Record<State, string> = {
+  ready_for_pickup: '#E5F0FA',
   recovered: colors.recoveredSoft,
   expired: '#E8EAE6',
   urgent: colors.alertSoft,
@@ -92,6 +96,7 @@ export default function ReportCard({ report, showStatus, footer }: Props) {
 
             <Text style={styles.author} numberOfLines={1}>Posted by {report.ownerName}</Text>
 
+            {report.status === 'ready_for_pickup' ? <Text style={styles.author}>{report.returnLocation}</Text> : null}
             <Text style={styles.text} numberOfLines={2}>
               {report.description}
             </Text>
@@ -221,6 +226,7 @@ const styles = StyleSheet.create({
   },
   footer: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 10,
     marginTop: 12,
     paddingTop: 12,

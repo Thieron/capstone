@@ -3,6 +3,7 @@ import { toByteArray } from 'base64-js'
 
 export type ReportRow = {
   id: string
+  return_location?: string | null
   owner_id: string
   owner_name?: string | null
   title: string
@@ -16,13 +17,14 @@ export type ReportRow = {
   image_path: string | null
   created_at: string
   expires_at: string
-  status: 'active' | 'resolved'
+  status: 'active' | 'ready_for_pickup' | 'resolved'
 }
 
 export function toReport(row: ReportRow) {
   return {
     id: row.id,
     ownerId: row.owner_id,
+    returnLocation: row.return_location ?? null,
     ownerName: row.owner_name?.trim() || 'Unknown user',
     title: row.title,
     description: row.description,
