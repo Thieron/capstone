@@ -1,7 +1,7 @@
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { useRouter } from 'expo-router'
+import { useFocusEffect, useRouter } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { reportError } from '../../lib/reports'
 import { useReports } from '../../context/ReportsContext'
@@ -14,7 +14,8 @@ import { font } from '../../theme/type'
 // Personal reports page. Owners resolve or extend their own reports here.
 const MyReports = () => {
   const router = useRouter()
-  const { myReports: reports, deleteReport, resolveReport, extendReport, loading, loadError, refreshReports } = useReports()
+  const { myReports: reports, reopenReport, deleteReport, resolveReport, extendReport, loading, loadError, refreshReports } = useReports()
+  useFocusEffect(useCallback(() => { void refreshReports() }, [refreshReports]))
   const { showToast } = useToast()
 
   const [deleting, setDeleting] = useState<{ id: string; title: string } | null>(null)
@@ -22,13 +23,13 @@ const MyReports = () => {
   const [pending, setPending] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
 
-  const update = async (id: string, extend: boolean) => {
+  const update = async (id: string, extend: boolean | 'reopen') => {
     setPending(true)
     setSaveError(null)
     try {
-      await (extend ? extendReport(id) : resolveReport(id))
+      await (extend === 'reopen' ? reopenReport(id) : extend ? extendReport(id) : resolveReport(id))
       tapSuccess()
-      showToast(extend ? 'Extended 24 hours' : 'Marked as recovered')
+      showToast(extend === 'reopen' ? 'Search reopened for 24 hours' : extend ? 'Extended 24 hours' : 'Marked as recovered')
     } catch (error) {
       setSaveError(reportError(error))
     } finally {
@@ -57,6 +58,7 @@ const MyReports = () => {
   )
 
   const active = reports.filter((r) => r.status === 'active')
+  const ready = reports.filter((r) => r.status === 'ready_for_pickup')
   const resolved = reports.filter((r) => r.status === 'resolved')
 
   return (
@@ -128,6 +130,19 @@ const MyReports = () => {
               ))}
             </>
           ) : null}
+
+          {ready.length > 0 ? <>
+            <Text style={styles.sectionHeading}>Ready for pickup ({ready.length})</Text>
+            {ready.map((report) => <ReportCard key={report.id} report={report} showStatus footer={<>
+              <TouchableOpacity disabled={pending} style={[styles.action, styles.resolve]} onPress={() => update(report.id, false)}>
+                <Text style={styles.resolveText}>Mark recovered</Text>
+              </TouchableOpacity>
+              <TouchableOpacity disabled={pending} style={[styles.action, styles.extend]} onPress={() => update(report.id, 'reopen')}>
+                <Text style={styles.extendText}>Reopen search</Text>
+              </TouchableOpacity>
+              {deleteButton(report)}
+            </>} />)}
+          </> : null}
 
           {resolved.length > 0 ? (
             <>

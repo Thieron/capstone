@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import { reportError, toReport, uploadReportPhoto } from '../lib/reports'
 
 export type Report = {
+  returnLocation: string | null
   ownerId: string
   ownerName: string
   id: string
@@ -18,7 +19,7 @@ export type Report = {
   imageUri: string | null
   createdAt: Date
   expiresAt: Date
-  status: 'active' | 'resolved'
+  status: 'active' | 'ready_for_pickup' | 'resolved'
 }
 
 export type JoinRequest = {
@@ -56,6 +57,7 @@ type ReportsContextType = {
   activeReports: Report[]
   requests: JoinRequest[]
   addReport: (input: NewReportInput) => Promise<void>
+  reopenReport: (id: string) => Promise<void>
   deleteReport: (id: string) => Promise<void>
   resolveReport: (id: string) => Promise<void>
   extendReport: (id: string) => Promise<void>
@@ -221,6 +223,15 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  const reopenReport = async (id: string) => {
+    if (!currentUser.current || reports.find((r) => r.id === id)?.ownerId !== currentUser.current) {
+      throw new Error('Only the owner can reopen this search.')
+    }
+    const { error } = await supabase.rpc('reopen_report_search', { report_id_input: id })
+    if (error) throw error
+    await refreshReports()
+  }
+
   const resolveReport = (id: string) => updateReport(id, { status: 'resolved' })
   const extendReport = (id: string) => {
     const report = reports.find((item) => item.id === id)
@@ -293,6 +304,7 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
         activeReports,
         requests,
         addReport,
+        reopenReport,
         deleteReport,
         resolveReport,
         extendReport,

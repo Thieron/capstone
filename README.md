@@ -104,3 +104,28 @@ not undo deletion. No live data was deleted during development tests.
 
 Local database verification: run `tests/delete-reports.sql` after the existing
 report, owner-name, search-request, and chat SQL tests on a disposable database.
+
+## Ready for pickup
+
+Apply `supabase/migrations/202611110002_ready_for_pickup.sql` once after the chat
+migration. Confirming “I've dropped it off” records Newcomb Hall First-Floor
+Information Desk and changes the report to `ready_for_pickup`. Only approved non-owner searchers can do this. Status and chat notices commit atomically, and
+retries while already ready do not duplicate notices. Existing plain-text return
+messages are not automatically treated as confirmed drop-offs.
+
+Ready reports leave active feed/map results and appear in My Reports under Ready
+for pickup. Owners can mark recovered, delete, or reopen for 24 hours. Reopening
+clears the pickup details. Owners cannot notify themselves of a return; they can mark their item recovered. Existing chats
+remain usable, and new join requests are blocked while ready. Feed/map/My Reports
+refresh on focus; pull-to-refresh is also available on the feed.
+
+Run `tests/ready-for-pickup.sql` after the existing chat database test on a disposable
+local database to check transitions, authorization, retry behavior and join blocking.
+
+
+### Searcher-only return notification correction
+
+Apply `202611110003_searcher_only_dropoff.sql` after the ready-for-pickup migration.
+It disallows owner drop-off confirmations at the database level. Notify return is
+shown only for approved non-owner searchers, never in My Reports (including expired
+reports). Approved searchers may still report a real drop-off after search expiry.

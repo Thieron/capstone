@@ -64,10 +64,11 @@ const ItemDetail = () => {
   useFocusEffect(useCallback(() => {
     setActionError(null)
     void refreshRequests()
+    void refreshReports()
     // Poll while the detail page is open so the other participant sees decisions.
-    const timer = setInterval(() => { void refreshRequests() }, 10000)
+    const timer = setInterval(() => { void refreshRequests(); void refreshReports() }, 10000)
     return () => clearInterval(timer)
-  }, [refreshRequests, userId, id]))
+  }, [refreshRequests, refreshReports, userId, id]))
 
   const act = async (action: () => Promise<void>) => {
     if (acting.current) return
@@ -173,6 +174,11 @@ const ItemDetail = () => {
           <Text style={styles.title}>{report.title}</Text>
           <Text style={styles.description}>{report.description}</Text>
 
+          {report.status === 'ready_for_pickup' ? <View style={styles.banner}>
+            <Text style={styles.bannerText}>Ready for pickup at {report.returnLocation}.</Text>
+            {isOwner ? <TouchableOpacity onPress={() => router.push('/mine')}><Text style={styles.back}>Manage pickup or reopen search</Text></TouchableOpacity> : null}
+          </View> : null}
+
           <View style={styles.metaCard}>
             <View style={styles.metaRow}>
               <Text style={styles.metaLabel}>Posted by</Text>
@@ -207,7 +213,7 @@ const ItemDetail = () => {
             <View style={styles.metaRow}>
               <Text style={styles.metaLabel}>Status</Text>
               <Text style={[styles.metaValue, styles.metaStatus]}>
-                {report.status === 'active' ? 'Searching' : 'Recovered'}
+                {report.status === 'active' ? 'Searching' : report.status === 'ready_for_pickup' ? 'Ready for pickup' : 'Recovered'}
               </Text>
             </View>
           </View>
@@ -240,7 +246,7 @@ const ItemDetail = () => {
                   <TouchableOpacity accessibilityRole="button" style={[styles.joinButton, styles.participantMessage]} onPress={() => message(mine.id)}>
                     <Text style={styles.joinButtonText}>Message</Text>
                   </TouchableOpacity>
-                  <NotifyReturn key={`${userId}:${mine.id}`} requestId={mine.id} userId={userId} />
+                  {report.status === 'active' ? <NotifyReturn key={`${userId}:${mine.id}`} reportId={report.id} /> : null}
                 </View>
               ) : null}
             </View>

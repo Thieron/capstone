@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { useRouter } from 'expo-router'
+import { useFocusEffect, useRouter } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useReports } from '../../context/ReportsContext'
 import { useNotifications } from '../../context/NotificationsContext'
@@ -13,6 +13,7 @@ import { font } from '../../theme/type'
 const Feed = () => {
   const router = useRouter()
   const { activeReports, loading, loadError, refreshReports } = useReports()
+  useFocusEffect(useCallback(() => { void refreshReports() }, [refreshReports]))
   const [refreshing, setRefreshing] = useState(false)
 
   const onRefresh = async () => {
