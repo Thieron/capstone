@@ -9,6 +9,8 @@ import { useReports } from '../../context/ReportsContext'
 import { useToast } from '../../context/ToastContext'
 import { notifyUser } from '../../lib/notifications'
 import { supabase } from '../../lib/supabase'
+import TrustBadge from '../../components/TrustBadge'
+import { trustForUser } from '../../lib/trust'
 import { colors, layout } from '../../theme/colors'
 import { font } from '../../theme/type'
 
@@ -22,6 +24,7 @@ const ItemDetail = () => {
   // No history after a web refresh or deep link, so default back to home.
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/home'))
   const {
+    reports,
     userId,
     requestsLoading,
     requestsError,
@@ -154,8 +157,7 @@ const ItemDetail = () => {
       <View style={styles.band}>
         <View style={styles.bandInner}>
           <TouchableOpacity style={styles.backRow} onPress={goBack}>
-            <Ionicons name="chevron-back" size={18} color="#9AA3BA" />
-            <Text style={styles.backText}>Back</Text>
+            <Ionicons name="chevron-back" size={26} color={colors.surface} />
           </TouchableOpacity>
         </View>
       </View>
@@ -277,6 +279,11 @@ const ItemDetail = () => {
                     <View style={{ flex: 1 }}>
                       <Text style={styles.requestName}>{q.requesterName}</Text>
                       <Text style={styles.requestMeta}>{q.status === 'pending' ? 'Awaiting approval' : q.status}</Text>
+                      {/* Approving lets a stranger search for your property, so
+                          show what they have actually returned before now. */}
+                      <View style={styles.requestTrust}>
+                        <TrustBadge trust={trustForUser(reports, q.requesterId)} detailed />
+                      </View>
                     </View>
                   </View>
                   {q.status === 'pending' ? (
@@ -400,7 +407,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.inkSoft,
     letterSpacing: 0.4,
-    marginTop: 28,
+    marginTop: 26,
   },
   sectionNote: { ...font.regular, fontSize: 13, color: colors.inkSoft, marginTop: 4, marginBottom: 12 },
   empty: { ...font.regular, fontSize: 14, color: colors.inkMid },
@@ -423,6 +430,7 @@ const styles = StyleSheet.create({
   },
   avatarText: { ...font.bold, color: colors.marker, fontSize: 15 },
   requestBody: { flex: 1 },
+  requestTrust: { marginTop: 5 },
   requestName: { ...font.semibold, fontSize: 15, color: colors.ink },
   requestMeta: {
     ...font.regular,

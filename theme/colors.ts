@@ -1,19 +1,23 @@
-// PinIt visual system. Campus wayfinding, not generic software.
-// Navy is structure, survey orange is the signal, stone is the ground.
+// PinIt visual system, built on the University of Virginia brand palette.
+// Primaries are exact: brand.virginia.edu/design-assets/colors.
+// Status colours are taken from UVA secondaries, but darkened where they carry
+// small text, because UVA Green and Magenta at full strength fail contrast on
+// white. The published 25% tints are used as-is for backgrounds.
 const palette = {
-  ink: '#1C2541',
-  inkMid: '#49536B',
-  inkSoft: '#7B8399',
-  marker: '#E5721B',
-  markerSoft: '#FDEDE0',
-  recovered: '#2E7D5B',
-  recoveredSoft: '#E3F1EA',
+  ink: '#232D4B',          // UVA Blue
+  inkMid: '#4C5672',       // derived, for body copy on light surfaces
+  inkSoft: '#858DA3',      // derived, for captions and inactive state
+  marker: '#E57200',       // UVA Orange
+  markerSoft: '#F9DCBF',   // UVA Orange 25%
+  recovered: '#3F8A2E',    // UVA Green darkened to pass on white
+  recoveredSoft: '#D8EED1',// UVA Green 25%
   expired: '#8B93A5',
-  alert: '#B23A1F',
-  alertSoft: '#FAE8E3',
-  stone: '#F4F5F1',
+  alert: '#C32B52',        // UVA Magenta darkened to pass on white
+  alertSoft: '#FBCFDA',    // UVA Magenta 25%
+  info: '#009FDF',         // UVA Cyan
+  stone: '#F5F6F8',        // cool neutral so the ground sits under UVA Blue
   white: '#FFFFFF',
-  rule: '#E3E6E0',
+  rule: '#E2E4EA',
 }
 
 export const colors = {
@@ -28,6 +32,7 @@ export const colors = {
   expired: palette.expired,
   alert: palette.alert,
   alertSoft: palette.alertSoft,
+  info: palette.info,
 
   // Legacy names kept so existing screens keep compiling.
   // Worth a rename pass once the restyle settles.

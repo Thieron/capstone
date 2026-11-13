@@ -10,6 +10,7 @@ import { useToast } from '../../context/ToastContext'
 import { tapSuccess } from '../../lib/haptics'
 import { colors, layout } from '../../theme/colors'
 import { font } from '../../theme/type'
+import NavDrawer from '../../components/NavDrawer'
 
 // Personal reports page. Owners resolve or extend their own reports here.
 const MyReports = () => {
@@ -21,6 +22,7 @@ const MyReports = () => {
   const [deleting, setDeleting] = useState<{ id: string; title: string } | null>(null)
   const deletingNow = useRef(false)
   const [pending, setPending] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
 
   const update = async (id: string, extend: boolean | 'reopen') => {
@@ -65,8 +67,18 @@ const MyReports = () => {
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.band}>
         <View style={styles.bandInner}>
-          <Text style={styles.bandTitle}>My reports</Text>
-          <Text style={styles.bandSub}>Manage what you posted</Text>
+          <View style={styles.bandText}>
+            <Text style={styles.bandTitle}>My reports</Text>
+            <Text style={styles.bandSub}>Manage what you posted</Text>
+          </View>
+          <TouchableOpacity
+            onPress={() => setMenuOpen(true)}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Open menu"
+          >
+            <Ionicons name="menu" size={26} color={colors.surface} />
+          </TouchableOpacity>
         </View>
       </View>
 
@@ -171,6 +183,8 @@ const MyReports = () => {
           </View>
         </View>
       </Modal>
+
+      <NavDrawer visible={menuOpen} onClose={() => setMenuOpen(false)} />
     </SafeAreaView>
   )
 }
@@ -193,7 +207,14 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 22,
   },
-  bandInner: { width: '100%', maxWidth: layout.maxWidth },
+  bandInner: {
+    width: '100%',
+    maxWidth: layout.maxWidth,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  bandText: { flex: 1 },
   bandTitle: { ...font.bold, fontSize: 25, color: colors.surface, letterSpacing: -0.5 },
   bandSub: { ...font.medium, fontSize: 13, color: '#9AA3BA', marginTop: 2 },
   scroll: {
@@ -218,7 +239,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.inkSoft,
     letterSpacing: 0.4,
-    marginTop: 18,
+    marginTop: 26,
     marginBottom: 10,
   },
   action: {

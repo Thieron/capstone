@@ -4,6 +4,7 @@ import { toByteArray } from 'base64-js'
 export type ReportRow = {
   id: string
   return_location?: string | null
+  dropped_off_by?: string | null
   owner_id: string
   owner_name?: string | null
   title: string
@@ -25,6 +26,7 @@ export function toReport(row: ReportRow) {
     id: row.id,
     ownerId: row.owner_id,
     returnLocation: row.return_location ?? null,
+    droppedOffBy: row.dropped_off_by ?? null,
     ownerName: row.owner_name?.trim() || 'Unknown user',
     title: row.title,
     description: row.description,

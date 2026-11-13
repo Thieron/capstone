@@ -5,6 +5,7 @@ import { reportError, toReport, uploadReportPhoto } from '../lib/reports'
 
 export type Report = {
   returnLocation: string | null
+  droppedOffBy: string | null
   ownerId: string
   ownerName: string
   id: string

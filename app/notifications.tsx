@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useNotifications } from '../context/NotificationsContext'
+import NavDrawer from '../components/NavDrawer'
 import type { AppNotification } from '../lib/notifications'
 import { colors, layout } from '../theme/colors'
 import { font } from '../theme/type'
@@ -17,6 +18,7 @@ const Notifications = () => {
   const { notifications, loading, loadError, unreadCount, refreshNotifications, markRead, markAllRead } =
     useNotifications()
   const [refreshing, setRefreshing] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
   // No history after a web refresh or deep link, so default back to home.
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/home'))
 
@@ -37,17 +39,32 @@ const Notifications = () => {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backRow} onPress={goBack}>
-          <Ionicons name="chevron-back" size={18} color="#9AA3BA" />
-          <Text style={styles.backText}>Back</Text>
-        </TouchableOpacity>
+        {/* One row, back arrow inline beside the title, same as every other
+            pushed screen. */}
         <View style={styles.titleRow}>
+          <TouchableOpacity
+            style={styles.backButton}
+            onPress={goBack}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+          >
+            <Ionicons name="chevron-back" size={26} color={colors.surface} />
+          </TouchableOpacity>
           <Text style={styles.title}>Notifications</Text>
           {unreadCount > 0 && (
             <TouchableOpacity onPress={() => void markAllRead().catch(() => { })} hitSlop={8}>
               <Text style={styles.markAll}>Mark all read</Text>
             </TouchableOpacity>
           )}
+          <TouchableOpacity
+            onPress={() => setMenuOpen(true)}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Open menu"
+          >
+            <Ionicons name="menu" size={24} color={colors.surface} />
+          </TouchableOpacity>
         </View>
       </View>
 
@@ -97,6 +114,7 @@ const Notifications = () => {
           )}
         </View>
       </ScrollView>
+      <NavDrawer visible={menuOpen} onClose={() => setMenuOpen(false)} />
     </SafeAreaView>
   )
 }
@@ -106,30 +124,35 @@ export default Notifications
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.ink },
   header: {
+    alignItems: 'center',
     paddingHorizontal: 16,
-    paddingTop: 6,
+    paddingTop: 8,
     paddingBottom: 22,
   },
   backRow: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   backText: { ...font.medium, fontSize: 15, color: '#9AA3BA' },
   titleRow: {
+    width: '100%',
+    maxWidth: layout.maxWidth,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 10,
+    gap: 10,
   },
+  backButton: { marginLeft: -6 },
   title: {
     ...font.bold,
     fontSize: 25,
     color: colors.surface,
+    flex: 1,
   },
   markAll: { ...font.semibold, fontSize: 14, color: colors.marker },
   body: { flex: 1, backgroundColor: colors.background },
   scroll: {
     alignItems: 'center',
     paddingTop: 18,
-    paddingBottom: 40,
+    paddingBottom: 60,
     paddingHorizontal: 16,
+    backgroundColor: colors.background,
     flexGrow: 1,
   },
   column: { width: '100%', maxWidth: layout.maxWidth, gap: 10 },

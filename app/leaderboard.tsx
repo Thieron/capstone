@@ -1,23 +1,39 @@
 import { useEffect, useState } from 'react'
-import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import {
+  ActivityIndicator,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
-import { supabase } from '../../lib/supabase'
-import { useReports } from '../../context/ReportsContext'
-import { buildLeaderboard, displayNameFor } from '../../lib/xp'
-import { colors, layout } from '../../theme/colors'
-import { font } from '../../theme/type'
+import { useRouter } from 'expo-router'
+import { supabase } from '../lib/supabase'
+import { useReports } from '../context/ReportsContext'
+import { buildLeaderboard, displayNameFor, XP_PER_LEVEL } from '../lib/xp'
+import { colors, layout } from '../theme/colors'
+import { font } from '../theme/type'
+import NavDrawer from '../components/NavDrawer'
+import TrustBadge from '../components/TrustBadge'
+import { trustForUser } from '../lib/trust'
 
-type Props = {
-  // Set when Ranks opens as a slide-over from Profile; shows a back button.
-  onClose?: () => void
-}
+// Gold, silver, bronze for the top three places.
+const PODIUM: Record<number, string> = { 1: '#C9971B', 2: '#8D97A8', 3: '#A46A3A' }
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 
 // Ranks users by XP earned from posting and recovering items.
-const Leaderboard = ({ onClose }: Props) => {
-  const { reports, refreshReports } = useReports()
+const Leaderboard = () => {
+  const router = useRouter()
+  // No history after a web refresh or deep link, so default back to home.
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/home'))
+  const { reports, refreshReports, loading, loadError } = useReports()
   const [userId, setUserId] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [range, setRange] = useState<'week' | 'all'>('all')
 
   useEffect(() => {
     let active = true
@@ -39,33 +55,51 @@ const Leaderboard = ({ onClose }: Props) => {
     }
   }
 
-  const rows = buildLeaderboard(reports)
+    // Scope the board before ranking, so ranks reflect the chosen window rather
+  // than being filtered after the fact.
+  const scoped =
+    range === 'week'
+      ? reports.filter((r) => Date.now() - r.createdAt.getTime() <= WEEK_MS)
+      : reports
+  const rows = buildLeaderboard(scoped)
+
   const myRow = rows.find((r) => r.ownerId === userId)
+
+  const openProfile = (ownerId: string) => {
+    router.push(`/user/${ownerId}`)
+  }
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.band}>
         <View style={styles.bandInner}>
-          {onClose ? (
-            <TouchableOpacity
-              style={styles.backButton}
-              onPress={onClose}
-              hitSlop={12}
-              accessibilityRole="button"
-              accessibilityLabel="Back to profile"
-            >
-              <Ionicons name="chevron-back" size={26} color={colors.surface} />
-            </TouchableOpacity>
-          ) : null}
+          {/* Pops the stack, falling back to the feed on a cold deep link. */}
+          <TouchableOpacity
+            style={styles.backButton}
+            onPress={goBack}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+          >
+            <Ionicons name="chevron-back" size={26} color={colors.surface} />
+          </TouchableOpacity>
           <View style={styles.bandText}>
             <Text style={styles.bandTitle}>Ranks</Text>
             <Text style={styles.bandSub}>XP from posting and recovering items</Text>
           </View>
+          <TouchableOpacity
+            onPress={() => setMenuOpen(true)}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Open menu"
+          >
+            <Ionicons name="menu" size={26} color={colors.surface} />
+          </TouchableOpacity>
         </View>
       </View>
 
       <ScrollView
-        contentContainerStyle={[styles.scroll, onClose ? styles.scrollPanel : null]}
+        contentContainerStyle={styles.scroll}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.marker} />
         }
@@ -84,7 +118,9 @@ const Leaderboard = ({ onClose }: Props) => {
               </View>
 
               <View style={styles.barTrack}>
-                <View style={[styles.barFill, { width: `${myRow.xpIntoLevel}%` }]} />
+                <View
+                  style={[styles.barFill, { width: `${(myRow.xpIntoLevel / XP_PER_LEVEL) * 100}%` }]}
+                />
               </View>
               <Text style={styles.myLabel}>
                 {myRow.xpToNextLevel} XP to level {myRow.level + 1}
@@ -92,15 +128,56 @@ const Leaderboard = ({ onClose }: Props) => {
             </View>
           ) : (
             <View style={styles.myCard}>
+              {/* Don't invite someone to post while their reports are still loading. */}
               <Text style={styles.myLabel}>
-                Post your first report to join the leaderboard.
+                {loading
+                  ? 'Loading your rank…'
+                  : 'Post your first report to join the leaderboard.'}
               </Text>
             </View>
           )}
 
           <Text style={styles.sectionHeading}>Top searchers</Text>
+          <View style={styles.segment}>
+            {(['week', 'all'] as const).map((option) => {
+              const active = range === option
+              return (
+                <TouchableOpacity
+                  key={option}
+                  style={[styles.segmentItem, active && styles.segmentItemActive]}
+                  onPress={() => setRange(option)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                >
+                  <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
+                    {option === 'week' ? 'This week' : 'All time'}
+                  </Text>
+                </TouchableOpacity>
+              )
+            })}
+          </View>
 
-          {rows.length === 0 ? (
+          {loadError ? (
+            <View style={styles.emptyCard}>
+              <Ionicons name="cloud-offline-outline" size={28} color={colors.alert} />
+              <Text style={styles.emptyTitle}>Could not load ranks</Text>
+              <Text style={styles.emptyText}>{loadError}</Text>
+              <TouchableOpacity
+                style={styles.retry}
+                onPress={onRefresh}
+                accessibilityRole="button"
+              >
+                <Text style={styles.retryText}>Try again</Text>
+              </TouchableOpacity>
+            </View>
+          ) : loading && rows.length === 0 ? (
+            // Only show the spinner on a cold load. A pull to refresh keeps the
+            // existing rows on screen instead of blanking them.
+            <View style={styles.emptyCard}>
+              <ActivityIndicator color={colors.marker} />
+              <Text style={[styles.emptyText, styles.loadingText]}>Loading ranks…</Text>
+            </View>
+          ) : rows.length === 0 ? (
             <View style={styles.emptyCard}>
               <Ionicons name="trophy-outline" size={28} color={colors.inkSoft} />
               <Text style={styles.emptyTitle}>No one ranked yet</Text>
@@ -111,34 +188,43 @@ const Leaderboard = ({ onClose }: Props) => {
           ) : (
             rows.map((row) => {
               const isMe = row.ownerId === userId
-              const podium = row.rank <= 3
+              const podium = PODIUM[row.rank]
+              const trust = trustForUser(reports, row.ownerId)
               return (
-                <View key={row.ownerId} style={[styles.row, isMe && styles.rowMe]}>
-                  <View style={[styles.rankChip, podium && styles.rankChipPodium]}>
-                    <Text style={[styles.rankText, podium && styles.rankTextPodium]}>
+                <TouchableOpacity
+                  key={row.ownerId}
+                  style={[styles.row, isMe && styles.rowMe]}
+                  onPress={() => openProfile(row.ownerId)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`View ${displayNameFor(row, userId)}'s profile`}
+                >
+                  <View style={[styles.rankChip, podium ? { backgroundColor: podium } : null]}>
+                    <Text style={[styles.rankText, podium ? styles.rankTextPodium : null]}>
                       {row.rank}
                     </Text>
                   </View>
                   <View style={styles.rowBody}>
                     <Text style={[styles.rowName, isMe && styles.rowNameMe]} numberOfLines={1}>
-                      {displayNameFor(row.ownerId, userId)}
+                      {displayNameFor(row, userId)}
                     </Text>
-                    <Text style={styles.rowMeta}>
-                      {row.posted} posted · {row.recovered} recovered
-                    </Text>
+                    <View style={styles.metaRow}>
+                      <Text style={styles.rowMeta}>
+                        {row.posted} posted · {row.recovered} recovered
+                      </Text>
+                      {trust.tier !== 'new' ? <TrustBadge trust={trust} /> : null}
+                    </View>
                   </View>
                   <Text style={styles.rowXp}>{row.xp}</Text>
                   <Text style={styles.rowXpUnit}>XP</Text>
-                </View>
+                  <Ionicons name="chevron-forward" size={16} color={colors.inkSoft} />
+                </TouchableOpacity>
               )
             })
           )}
-
-          <Text style={styles.note}>
-            Other people show as a short account tag until profiles are added.
-          </Text>
         </View>
       </ScrollView>
+
+      <NavDrawer visible={menuOpen} onClose={() => setMenuOpen(false)} />
     </SafeAreaView>
   )
 }
@@ -169,13 +255,11 @@ const styles = StyleSheet.create({
   scroll: {
     alignItems: 'center',
     paddingTop: 18,
-    paddingBottom: 110,
+    paddingBottom: 60,
     paddingHorizontal: 16,
     backgroundColor: colors.background,
     flexGrow: 1,
   },
-  // No tab bar under the slide-over, so less bottom padding is needed.
-  scrollPanel: { paddingBottom: 40 },
   column: { width: '100%', maxWidth: layout.maxWidth },
   myCard: {
     backgroundColor: colors.surface,
@@ -233,6 +317,16 @@ const styles = StyleSheet.create({
     marginTop: 5,
     lineHeight: 19,
   },
+  loadingText: { marginTop: 10 },
+  retry: {
+    marginTop: 14,
+    borderRadius: layout.radius,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingVertical: 9,
+    paddingHorizontal: 18,
+  },
+  retryText: { ...font.semibold, fontSize: 13, color: colors.ink },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -257,6 +351,7 @@ const styles = StyleSheet.create({
   rankText: { ...font.bold, fontSize: 13, color: colors.inkMid },
   rankTextPodium: { color: colors.surface },
   rowBody: { flex: 1 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 3, flexWrap: 'wrap' },
   rowName: { ...font.semibold, fontSize: 15, color: colors.ink },
   rowNameMe: { color: colors.marker },
   rowMeta: { ...font.regular, fontSize: 12, color: colors.inkSoft, marginTop: 2 },
@@ -269,4 +364,22 @@ const styles = StyleSheet.create({
     marginTop: 18,
     lineHeight: 18,
   },
+  segment: {
+    flexDirection: 'row',
+    backgroundColor: colors.surface,
+    borderRadius: layout.radius,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 3,
+    marginBottom: 12,
+  },
+  segmentItem: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 7,
+    borderRadius: layout.radius - 3,
+  },
+  segmentItemActive: { backgroundColor: colors.ink },
+  segmentText: { ...font.semibold, fontSize: 13, color: colors.inkSoft },
+  segmentTextActive: { color: colors.surface },
 })
