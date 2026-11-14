@@ -13,6 +13,7 @@ import {
 import { ReportsProvider } from '../context/ReportsContext'
 import { NotificationsProvider } from '../context/NotificationsContext'
 import { ToastProvider } from '../context/ToastContext'
+import ProgressWatcher from '../components/ProgressWatcher'
 import { colors } from '../theme/colors'
 
 SplashScreen.preventAutoHideAsync().catch(() => {})
@@ -46,6 +47,8 @@ export default function RootLayout() {
     <ReportsProvider>
       <NotificationsProvider>
         <ToastProvider>
+          {/* Renders nothing; announces level and trust promotions. */}
+          <ProgressWatcher />
           <Frame>
             <Stack screenOptions={{ headerShown: false }} />
           </Frame>

@@ -49,29 +49,44 @@ export function scoreForUser(
   return scoreFrom(mine.length, recovered, joined)
 }
 
-export type LeaderboardRow = Score & { ownerId: string; rank: number }
+export type LeaderboardRow = Score & { ownerId: string; ownerName: string; rank: number }
 
 // Ranks everyone who has posted at least one report. Join requests are not
 // counted here because the app only knows about the signed-in user's requests.
 export function buildLeaderboard(reports: Report[]): LeaderboardRow[] {
-  const tally = new Map<string, { posted: number; recovered: number }>()
+  const tally = new Map<string, { posted: number; recovered: number; ownerName: string }>()
 
   for (const report of reports) {
-    const entry = tally.get(report.ownerId) ?? { posted: 0, recovered: 0 }
+    const entry = tally.get(report.ownerId)
+      ?? { posted: 0, recovered: 0, ownerName: report.ownerName }
     entry.posted += 1
     if (report.status === 'resolved') entry.recovered += 1
     tally.set(report.ownerId, entry)
   }
 
-  return [...tally.entries()]
-    .map(([ownerId, t]) => ({ ownerId, ...scoreFrom(t.posted, t.recovered, 0) }))
+  const sorted = [...tally.entries()]
+    .map(([ownerId, t]) => ({
+      ownerId,
+      ownerName: t.ownerName,
+      ...scoreFrom(t.posted, t.recovered, 0),
+    }))
     .sort((a, b) => b.xp - a.xp || b.recovered - a.recovered)
-    .map((row, index) => ({ ...row, rank: index + 1 }))
+
+  // Equal XP shares a rank and the next rank skips, so three people tied on
+  // 50 XP are all 1st and the next is 4th. Same behaviour as SQL RANK().
+  const ranked: LeaderboardRow[] = []
+  sorted.forEach((row, index) => {
+    const previous = ranked[index - 1]
+    ranked.push({ ...row, rank: previous && previous.xp === row.xp ? previous.rank : index + 1 })
+  })
+  return ranked
 }
 
-// The app has no profiles table yet, so other users show as a short tag
-// derived from their account ID.
-export function displayNameFor(ownerId: string, currentUserId: string | null) {
-  if (ownerId === currentUserId) return 'You'
-  return `Searcher ${ownerId.slice(0, 4)}`
+// Names come from the owner_name snapshot already stored on every report.
+export function displayNameFor(
+  row: { ownerId: string; ownerName: string },
+  currentUserId: string | null
+) {
+  if (row.ownerId === currentUserId) return 'You'
+  return row.ownerName.trim() || 'Unknown user'
 }

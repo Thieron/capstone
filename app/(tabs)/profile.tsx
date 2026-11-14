@@ -11,19 +11,23 @@ import {
   View,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { Ionicons } from '@expo/vector-icons'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import * as ImagePicker from 'expo-image-picker'
 import googleSignin from '../../lib/googleSignin'
 import { supabase } from '../../lib/supabase'
 import { useReports } from '../../context/ReportsContext'
-import { scoreFrom } from '../../lib/xp'
+import { buildLeaderboard, scoreFrom, XP_PER_LEVEL } from '../../lib/xp'
+import TrustBadge from '../../components/TrustBadge'
+import { TRUST_LABEL, nextTier, trustForUser } from '../../lib/trust'
+import { badgesFor } from '../../lib/badges'
+import BadgeRow from '../../components/BadgeRow'
 import { colors, layout } from '../../theme/colors'
 import { font } from '../../theme/type'
 import { useLocationPoll } from '../../lib/useLocationPoll'
 import { useSearchZoneAlerts } from '../../lib/useSearchZoneAlerts'
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import SlideOver from '../../components/SlideOver'
-import Leaderboard from './leaderboard'
+import NavDrawer from '../../components/NavDrawer'
 
 const LOCATION_KEY = 'settings.locationAccess'
 
@@ -36,7 +40,7 @@ const Profile = () => {
   const { guest } = useLocalSearchParams<{ guest?: string }>()
   const isGuest = guest === '1'
 
-  const { myReports: reports, requests, userId } = useReports()
+  const { myReports: reports, reports: allReports, requests, userId } = useReports()
 
   const [name, setName] = useState(isGuest ? 'Guest' : 'User')
   const [draftName, setDraftName] = useState(isGuest ? 'Guest' : 'User')
@@ -44,7 +48,7 @@ const Profile = () => {
   const [avatar, setAvatar] = useState<string | null>(null)
   const [signingOut, setSigningOut] = useState(false)
   // Ranks opens as a slide-over from the XP card instead of its own tab.
-  const [ranksOpen, setRanksOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
   const { coords, updatedAt, polling, error: locationError, start, stop } = useLocationPoll()
   useSearchZoneAlerts(coords, updatedAt)
 
@@ -89,10 +93,14 @@ const Profile = () => {
     }
   }, [isGuest])
 
-  const posted = reports.length
+    const posted = reports.length
   const resolved = reports.filter((r) => r.status === 'resolved').length
   const joined = requests.filter((q) => q.status === 'approved' && q.requesterId === userId).length
-  const score = scoreFrom(posted, resolved, joined)
+  // Use the same ranking function the Ranks screen uses, so the two screens can
+  // never report different XP for the same person.
+  const score = buildLeaderboard(allReports).find((r) => r.ownerId === userId) ?? scoreFrom(0, 0, 0)
+  const nextTrust = userId ? nextTier(trustForUser(allReports, userId)) : null
+  const badges = badgesFor(allReports, userId)
 
   const pickAvatar = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -135,7 +143,23 @@ const Profile = () => {
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.band}>
         <View style={styles.bandInner}>
-          <TouchableOpacity style={styles.avatarWrap} onPress={pickAvatar}>
+          <View style={styles.bandTop}>
+          <TouchableOpacity
+            onPress={() => setMenuOpen(true)}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Open menu"
+          >
+            <Ionicons name="menu" size={26} color={colors.surface} />
+          </TouchableOpacity>
+          </View>
+
+          <TouchableOpacity
+            style={styles.avatarWrap}
+            onPress={pickAvatar}
+            accessibilityRole="button"
+            accessibilityLabel="Change profile photo"
+          >
             {avatar ? (
               <Image source={{ uri: avatar }} style={styles.avatar} resizeMode="cover" />
             ) : (
@@ -143,8 +167,10 @@ const Profile = () => {
                 <Text style={styles.avatarLetter}>{name.charAt(0).toUpperCase()}</Text>
               </View>
             )}
-            <View style={styles.avatarBadge}>
-              <Text style={styles.avatarBadgeText}>Edit</Text>
+            {/* A camera pip reads as "tap to change" on touch, where a hover
+                state cannot exist. It needs no label of its own. */}
+            <View style={styles.cameraPip}>
+              <Ionicons name="camera" size={13} color={colors.surface} />
             </View>
           </TouchableOpacity>
 
@@ -164,16 +190,25 @@ const Profile = () => {
             </View>
           ) : (
             <>
-              <Text style={styles.name}>{name}</Text>
-              <View style={styles.identityRow}>
-                <Text style={styles.affiliation}>
-                  {isGuest ? 'Browsing as a guest' : 'University of Virginia'}
-                </Text>
-                <Text style={styles.dot}>·</Text>
-                <TouchableOpacity onPress={() => setEditing(true)}>
-                  <Text style={styles.editLink}>Edit name</Text>
-                </TouchableOpacity>
-              </View>
+              {/* The name is its own edit control, so nothing generic competes
+                  with the avatar's pip. */}
+              <TouchableOpacity
+                style={styles.nameRow}
+                onPress={() => setEditing(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Edit display name"
+              >
+                <Text style={styles.name}>{name}</Text>
+                <Ionicons name="pencil" size={14} color="#9AA3BA" />
+              </TouchableOpacity>
+              <Text style={styles.affiliation}>
+                {isGuest ? 'Browsing as a guest' : 'University of Virginia'}
+              </Text>
+              {!isGuest && userId ? (
+                <View style={styles.bandTrust}>
+                  <TrustBadge trust={trustForUser(allReports, userId)} detailed />
+                </View>
+              ) : null}
             </>
           )}
         </View>
@@ -184,34 +219,71 @@ const Profile = () => {
           <TouchableOpacity
             style={styles.xpCard}
             activeOpacity={0.8}
-            onPress={() => setRanksOpen(true)}
+            onPress={() => router.push('/leaderboard')}
           >
             <View style={styles.xpTop}>
               <Text style={styles.xpLabel}>Level {score.level}</Text>
               <Text style={styles.xpValue}>{score.xp} XP</Text>
             </View>
             <View style={styles.barTrack}>
-              <View style={[styles.barFill, { width: `${score.xpIntoLevel}%` }]} />
+            <View style={[styles.barFill, { width: `${(score.xpIntoLevel / XP_PER_LEVEL) * 100}%` }]} />
             </View>
             <Text style={styles.xpLabel}>
               {score.xpToNextLevel} XP to level {score.level + 1} · View ranks
             </Text>
           </TouchableOpacity>
 
-          <View style={styles.stats}>
-            <View style={styles.stat}>
-              <Text style={styles.statValue}>{posted}</Text>
-              <Text style={styles.statLabel}>Posted</Text>
+          {posted === 0 && resolved === 0 && joined === 0 ? (
+            // Three zeros in a row read as broken rather than empty.
+            <TouchableOpacity
+              style={styles.startCard}
+              activeOpacity={0.8}
+              onPress={() => router.push('/report')}
+            >
+              <Ionicons name="add-circle-outline" size={22} color={colors.marker} />
+              <View style={styles.startBody}>
+                <Text style={styles.startTitle}>Nothing here yet</Text>
+                <Text style={styles.startText}>
+                  Post a report or join a search to start earning XP.
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.inkSoft} />
+            </TouchableOpacity>
+          ) : (
+            <View style={styles.stats}>
+              <View style={styles.stat}>
+                <Text style={styles.statValue}>{posted}</Text>
+                <Text style={styles.statLabel}>Posted</Text>
+              </View>
+              <View style={styles.stat}>
+                <Text style={styles.statValue}>{resolved}</Text>
+                <Text style={styles.statLabel}>Recovered</Text>
+              </View>
+              <View style={styles.stat}>
+                <Text style={styles.statValue}>{joined}</Text>
+                <Text style={styles.statLabel}>Searches joined</Text>
+              </View>
             </View>
-            <View style={styles.stat}>
-              <Text style={styles.statValue}>{resolved}</Text>
-              <Text style={styles.statLabel}>Recovered</Text>
-            </View>
-            <View style={styles.stat}>
-              <Text style={styles.statValue}>{joined}</Text>
-              <Text style={styles.statLabel}>Searches joined</Text>
-            </View>
-          </View>
+          )}
+
+          {!isGuest && userId ? (
+            <>
+              <Text style={styles.sectionHeading}>Progress</Text>
+              <View style={styles.progressCard}>
+                <Text style={styles.progressText}>
+                  {nextTrust
+                    ? `${nextTrust.returnsNeeded} more ${nextTrust.returnsNeeded === 1 ? 'return' : 'returns'} to ${TRUST_LABEL[nextTrust.tier]}`
+                    : 'Highest trust tier reached'}
+                </Text>
+                <Text style={styles.progressHint}>
+                  Returning someone else's item counts most.
+                </Text>
+              </View>
+              <View style={styles.badgeWrap}>
+                <BadgeRow badges={badges} showLocked />
+              </View>
+            </>
+          ) : null}
 
           <Text style={styles.sectionHeading}>Settings</Text>
 
@@ -264,9 +336,7 @@ const Profile = () => {
         </View>
       </ScrollView>
 
-      <SlideOver visible={ranksOpen} onClose={() => setRanksOpen(false)}>
-        <Leaderboard onClose={() => setRanksOpen(false)} />
-      </SlideOver>
+      <NavDrawer visible={menuOpen} onClose={() => setMenuOpen(false)} />
     </SafeAreaView>
   )
 }
@@ -274,12 +344,13 @@ const Profile = () => {
 export default Profile
 
 const styles = StyleSheet.create({
+  bandTop: { width: '100%', flexDirection: 'row', justifyContent: 'flex-end' },
   safeArea: { flex: 1, backgroundColor: colors.ink },
   band: {
     backgroundColor: colors.ink,
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingTop: 10,
+    paddingTop: 8,
     paddingBottom: 26,
   },
   bandInner: { width: '100%', maxWidth: layout.maxWidth, alignItems: 'center' },
@@ -295,7 +366,23 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   avatarBadgeText: { ...font.bold, fontSize: 10, color: '#C7CEE0', letterSpacing: 0.3 },
-  name: { ...font.bold, fontSize: 23, color: colors.surface, marginTop: 12, letterSpacing: -0.4 },
+  name: { ...font.bold, fontSize: 23, color: colors.surface, letterSpacing: -0.4 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 12 },
+  cameraPip: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: colors.marker,
+    alignItems: 'center',
+    justifyContent: 'center',
+    // Ring in the band colour so the pip reads as separate from the avatar.
+    borderWidth: 2,
+    borderColor: colors.ink,
+  },
+  bandTrust: { marginTop: 8 },
   identityRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 5 },
   affiliation: { ...font.regular, fontSize: 13, color: '#9AA3BA' },
   dot: { ...font.regular, fontSize: 13, color: '#6E7893' },
@@ -359,6 +446,32 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   statValue: { ...font.bold, fontSize: 22, color: colors.ink },
+  startCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: colors.surface,
+    borderRadius: layout.radius,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 14,
+    paddingVertical: 15,
+    marginTop: 12,
+  },
+  startBody: { flex: 1 },
+  progressCard: {
+    backgroundColor: colors.surface,
+    borderRadius: layout.radius,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+  },
+  progressText: { ...font.semibold, fontSize: 14, color: colors.ink },
+  progressHint: { ...font.regular, fontSize: 12, color: colors.inkSoft, marginTop: 3 },
+  badgeWrap: { marginTop: 10 },
+  startTitle: { ...font.semibold, fontSize: 15, color: colors.ink },
+  startText: { ...font.regular, fontSize: 12, color: colors.inkSoft, marginTop: 2, lineHeight: 17 },
   statLabel: {
     ...font.medium,
     fontSize: 11,

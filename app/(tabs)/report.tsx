@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import {
   Image,
   ScrollView,
@@ -20,6 +20,8 @@ import { useToast } from '../../context/ToastContext'
 import { tapSuccess, tapWarning } from '../../lib/haptics'
 import { colors, layout } from '../../theme/colors'
 import { font } from '../../theme/type'
+import { knownBuildings, suggestBuildings } from '../../lib/hotspots'
+import NavDrawer from '../../components/NavDrawer'
 
 // AI Citation
 // Description: Lost item report creation screen
@@ -30,7 +32,7 @@ import { font } from '../../theme/type'
 
 const ReportScreen = () => {
   const router = useRouter()
-  const { addReport } = useReports()
+  const { addReport, reports } = useReports()
   const { showToast } = useToast()
 
   const [title, setTitle] = useState('')
@@ -43,6 +45,10 @@ const ReportScreen = () => {
   const [imageUri, setImageUri] = useState<string | null>(null)
   const [imageBase64, setImageBase64] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+    // Recomputed only when the reports list changes, not on every keystroke.
+  const buildings = useMemo(() => knownBuildings(reports), [reports])
+  const suggestions = suggestBuildings(buildings, building)
   const submitting = useRef(false)
   const [error, setError] = useState('')
 
@@ -114,8 +120,18 @@ const ReportScreen = () => {
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.band}>
         <View style={styles.bandInner}>
-          <Text style={styles.bandTitle}>Report a lost item</Text>
-          <Text style={styles.bandSub}>People near your pin get notified</Text>
+          <View style={styles.bandText}>
+            <Text style={styles.bandTitle}>Report a lost item</Text>
+            <Text style={styles.bandSub}>People near your pin get notified</Text>
+          </View>
+          <TouchableOpacity
+            onPress={() => setMenuOpen(true)}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Open menu"
+          >
+            <Ionicons name="menu" size={26} color={colors.surface} />
+          </TouchableOpacity>
         </View>
       </View>
 
@@ -204,6 +220,21 @@ const ReportScreen = () => {
               onChangeText={setBuilding}
               maxLength={100}
             />
+            {suggestions.length > 0 ? (
+              <View style={styles.suggestRow}>
+                {suggestions.map((name) => (
+                  <TouchableOpacity
+                    key={name}
+                    style={styles.suggestChip}
+                    onPress={() => setBuilding(name)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Use ${name}`}
+                  >
+                    <Text style={styles.suggestText}>{name}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            ) : null}
 
             <View style={styles.inlineRow}>
               <View style={styles.inlineField}>
@@ -248,6 +279,7 @@ const ReportScreen = () => {
           </Text>
         </View>
       </ScrollView>
+      <NavDrawer visible={menuOpen} onClose={() => setMenuOpen(false)} />
     </SafeAreaView>
   )
 }
@@ -263,7 +295,14 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 22,
   },
-  bandInner: { width: '100%', maxWidth: layout.maxWidth },
+  bandInner: {
+    width: '100%',
+    maxWidth: layout.maxWidth,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  bandText: { flex: 1 },
   bandTitle: { ...font.bold, fontSize: 25, color: colors.surface, letterSpacing: -0.5 },
   bandSub: { ...font.medium, fontSize: 13, color: '#9AA3BA', marginTop: 2 },
   scroll: {
@@ -377,4 +416,12 @@ const styles = StyleSheet.create({
     marginTop: 18,
     lineHeight: 19,
   },
+  suggestRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 },
+  suggestChip: {
+    backgroundColor: colors.markerSoft,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  suggestText: { ...font.semibold, fontSize: 13, color: colors.marker },
 })

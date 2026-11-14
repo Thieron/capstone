@@ -1,5 +1,5 @@
-import { useCallback } from 'react'
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { useCallback, useState } from 'react'
+import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
@@ -8,6 +8,7 @@ import { useReports } from '../../context/ReportsContext'
 import type { MapPin } from '../../lib/campus'
 import { colors, layout } from '../../theme/colors'
 import { font } from '../../theme/type'
+import NavDrawer from '../../components/NavDrawer'
 
 // Campus map of every live search zone. Reports without coordinates are listed
 // below the map but cannot be plotted.
@@ -15,6 +16,17 @@ const MapScreen = () => {
   const router = useRouter()
   const { activeReports, refreshReports } = useReports()
   useFocusEffect(useCallback(() => { void refreshReports() }, [refreshReports]))
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+
+  const onRefresh = async () => {
+    setRefreshing(true)
+    try {
+      await refreshReports()
+    } finally {
+      setRefreshing(false)
+    }
+  }
 
   const live = activeReports.filter((r) => r.expiresAt.getTime() > Date.now())
 
@@ -34,14 +46,29 @@ const MapScreen = () => {
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.band}>
         <View style={styles.bandInner}>
-          <Text style={styles.bandTitle}>Map</Text>
-          <Text style={styles.bandSub}>
-            {pins.length} {pins.length === 1 ? 'search zone' : 'search zones'} on Grounds
-          </Text>
+          <View style={styles.bandText}>
+            <Text style={styles.bandTitle}>Map</Text>
+            <Text style={styles.bandSub}>
+              {pins.length} {pins.length === 1 ? 'search zone' : 'search zones'} on Grounds
+            </Text>
+          </View>
+          <TouchableOpacity
+            onPress={() => setMenuOpen(true)}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Open menu"
+          >
+            <Ionicons name="menu" size={26} color={colors.surface} />
+          </TouchableOpacity>
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.marker} />
+        }
+      >
         <View style={styles.column}>
           <View style={styles.mapBox}>
             <CampusMap pins={pins} />
@@ -60,6 +87,7 @@ const MapScreen = () => {
               <Text style={styles.legendText}>Search zone. People here get notified.</Text>
             </View>
           </View>
+          
 
           <Text style={styles.sectionHeading}>Pinned reports ({live.length})</Text>
 
@@ -100,6 +128,8 @@ const MapScreen = () => {
           )}
         </View>
       </ScrollView>
+
+      <NavDrawer visible={menuOpen} onClose={() => setMenuOpen(false)} />
     </SafeAreaView>
   )
 }
@@ -115,7 +145,14 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 22,
   },
-  bandInner: { width: '100%', maxWidth: layout.maxWidth },
+  bandInner: {
+    width: '100%',
+    maxWidth: layout.maxWidth,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  bandText: { flex: 1 },
   bandTitle: { ...font.bold, fontSize: 25, color: colors.surface, letterSpacing: -0.5 },
   bandSub: { ...font.medium, fontSize: 13, color: '#9AA3BA', marginTop: 2 },
   scroll: {
