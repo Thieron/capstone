@@ -1,15 +1,31 @@
-import { useMemo, useRef, useState } from 'react'
 import {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ComponentRef,
+  type ReactNode,
+} from 'react'
+import {
+  ActivityIndicator,
   Image,
+  Platform,
   ScrollView,
+  StatusBar,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type StyleProp,
+  type TextInputProps,
+  type ViewStyle,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { useRouter } from 'expo-router'
+import { useFocusEffect, useRouter } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import * as ImagePicker from 'expo-image-picker'
 import CampusMap from '../../components/CampusMap'
@@ -29,16 +45,106 @@ import NavDrawer from '../../components/NavDrawer'
 // into the shared reports context and confirm posting with a toast.
 // Updated with Claude on 2026-10-20 to add a tap-to-place map pin and
 // optional building, floor, and room fields. Restyled 2026-10-21.
+// Redesigned with Claude on 2026-11-14 for a cleaner layout: light header,
+// map first, a "General area" / "Exact spot" location switch, item details,
+// photo last, inline field errors, and a sticky Post button.
+
+type IconName = ComponentProps<typeof Ionicons>['name']
+
+const RADIUS = 12
+
+// The user describes the spot one of two ways: a free-text area, or building/floor/room.
+const LOCATION_MODES = [
+  { key: 'area', label: 'General area', icon: 'location-outline' },
+  { key: 'exact', label: 'Exact spot', icon: 'business-outline' },
+] as const satisfies readonly { key: string; label: string; icon: IconName }[]
+
+type LocationMode = (typeof LOCATION_MODES)[number]['key']
+
+type FieldProps = {
+  label: string
+  optional?: boolean
+  error?: string
+  style?: StyleProp<ViewStyle>
+  children: ReactNode
+}
+
+// Label row (with an "Optional" tag) above one input, plus an inline error.
+const Field = ({ label, optional, error, style, children }: FieldProps) => (
+  <View style={[styles.field, style]}>
+    <View style={styles.labelRow}>
+      <Text style={styles.label}>{label}</Text>
+      {optional ? <Text style={styles.optional}>Optional</Text> : null}
+    </View>
+    {children}
+    {error ? (
+      <View style={styles.fieldErrorRow}>
+        <Ionicons name="alert-circle" size={14} color={colors.alert} />
+        <Text style={styles.fieldError}>{error}</Text>
+      </View>
+    ) : null}
+  </View>
+)
+
+type InputProps = TextInputProps & {
+  icon?: IconName
+  invalid?: boolean
+}
+
+// Filled input: soft gray at rest, outlined in ink while focused, alert when invalid.
+const Input = ({ icon, invalid, multiline, style, onFocus, onBlur, ...rest }: InputProps) => {
+  const [focused, setFocused] = useState(false)
+
+  return (
+    <View
+      style={[
+        styles.inputWrap,
+        multiline && styles.inputWrapMultiline,
+        focused && styles.inputFocused,
+        invalid && styles.inputInvalid,
+      ]}
+    >
+      {icon ? (
+        <Ionicons
+          name={icon}
+          size={18}
+          color={focused ? colors.ink : colors.inkSoft}
+          style={styles.inputIcon}
+        />
+      ) : null}
+      <TextInput
+        {...rest}
+        multiline={multiline}
+        placeholderTextColor={colors.inkSoft}
+        style={[styles.input, multiline && styles.inputMultiline, style]}
+        onFocus={(e) => {
+          setFocused(true)
+          onFocus?.(e)
+        }}
+        onBlur={(e) => {
+          setFocused(false)
+          onBlur?.(e)
+        }}
+      />
+    </View>
+  )
+}
 
 const ReportScreen = () => {
   const router = useRouter()
   const { addReport, reports } = useReports()
   const { showToast } = useToast()
+  // ComponentRef reads the ref type off ScrollView's props, so this works whether
+  // the installed React Native types ScrollView as a class or a function component.
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
+  // Y offset of the "What did you lose?" section, so validation can scroll to it.
+  const detailsY = useRef(0)
 
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [location, setLocation] = useState('')
   const [pin, setPin] = useState<Coordinate | null>(null)
+  const [locationMode, setLocationMode] = useState<LocationMode>('area')
   const [building, setBuilding] = useState('')
   const [floor, setFloor] = useState('')
   const [room, setRoom] = useState('')
@@ -46,11 +152,27 @@ const ReportScreen = () => {
   const [imageBase64, setImageBase64] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
-    // Recomputed only when the reports list changes, not on every keystroke.
+  const [attempted, setAttempted] = useState(false)
+  const [scrolled, setScrolled] = useState(false)
+  // Recomputed only when the reports list changes, not on every keystroke.
   const buildings = useMemo(() => knownBuildings(reports), [reports])
   const suggestions = suggestBuildings(buildings, building)
   const submitting = useRef(false)
   const [error, setError] = useState('')
+
+  // The header is white, so this tab needs dark status bar icons.
+  // The entry is popped on blur, which restores whatever the other tabs use.
+  // Pattern: https://reactnative.dev/docs/statusbar#pushstackentry
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS === 'web') return undefined
+      const entry = StatusBar.pushStackEntry({ barStyle: 'dark-content', animated: true })
+      return () => StatusBar.popStackEntry(entry)
+    }, []),
+  )
+
+  const titleMissing = attempted && !title.trim()
+  const descriptionMissing = attempted && !description.trim()
 
   // Image selection follows the Expo SDK 57 ImagePicker API
   // Source: https://docs.expo.dev/versions/v57.0.0/sdk/imagepicker/
@@ -69,13 +191,47 @@ const ReportScreen = () => {
     }
   }
 
+  const removePhoto = () => {
+    setImageUri(null)
+    setImageBase64(null)
+  }
+
+  const resetForm = () => {
+    setTitle('')
+    setDescription('')
+    setLocation('')
+    setPin(null)
+    setLocationMode('area')
+    setBuilding('')
+    setFloor('')
+    setRoom('')
+    setImageUri(null)
+    setImageBase64(null)
+    setAttempted(false)
+    setError('')
+  }
+
   const submitReport = async () => {
     if (submitting.current) return
     if (!title.trim() || !description.trim()) {
+      // Flag the required fields inline and bring them into view.
       tapWarning()
-      setError('Please add an item name and a description.')
+      setAttempted(true)
+      setError('')
+      scrollRef.current?.scrollTo({ y: Math.max(0, detailsY.current - 8), animated: true })
       return
     }
+
+    // Only the location style the user picked is sent. An exact spot also fills
+    // `location`, so screens that only display that field still show something.
+    const exact = locationMode === 'exact'
+    const exactSummary = [
+      building.trim(),
+      floor.trim() && `Floor ${floor.trim()}`,
+      room.trim() && `Room ${room.trim()}`,
+    ]
+      .filter(Boolean)
+      .join(', ')
 
     submitting.current = true
     setSaving(true)
@@ -84,29 +240,19 @@ const ReportScreen = () => {
       await addReport({
         title: title.trim(),
         description: description.trim(),
-        location: location.trim(),
+        location: exact ? exactSummary : location.trim(),
         latitude: pin?.latitude ?? null,
         longitude: pin?.longitude ?? null,
-        building,
-        floor,
-        room,
+        building: exact ? building.trim() : '',
+        floor: exact ? floor.trim() : '',
+        room: exact ? room.trim() : '',
         imageUri,
         imageBase64,
       })
 
       tapSuccess()
       showToast('Report posted')
-
-      setTitle('')
-      setDescription('')
-      setLocation('')
-      setPin(null)
-      setBuilding('')
-      setFloor('')
-      setRoom('')
-      setImageUri(null)
-      setError('')
-      setImageBase64(null)
+      resetForm()
       router.push('/home')
     } catch (error) {
       setError(reportError(error))
@@ -116,162 +262,250 @@ const ReportScreen = () => {
     }
   }
 
+  // Show a hairline under the header only once content scrolls beneath it.
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const next = e.nativeEvent.contentOffset.y > 4
+    if (next !== scrolled) setScrolled(next)
+  }
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <View style={styles.band}>
-        <View style={styles.bandInner}>
-          <View style={styles.bandText}>
-            <Text style={styles.bandTitle}>Report a lost item</Text>
-            <Text style={styles.bandSub}>People near your pin get notified</Text>
-          </View>
+      <View style={[styles.header, scrolled && styles.headerScrolled]}>
+        <View style={styles.headerInner}>
+          <Text style={styles.headerTitle} accessibilityRole="header">
+            Report a lost item
+          </Text>
           <TouchableOpacity
+            style={styles.iconButton}
             onPress={() => setMenuOpen(true)}
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel="Open menu"
           >
-            <Ionicons name="menu" size={26} color={colors.surface} />
+            <Ionicons name="menu" size={22} color={colors.ink} />
           </TouchableOpacity>
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView
+        ref={scrollRef}
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+      >
         <View style={styles.column}>
-          <View style={styles.card}>
-            <TouchableOpacity
-              style={[styles.imageBox, imageUri ? styles.imageBoxFilled : null]}
-              disabled={saving}
-              onPress={pickImage}
-            >
-              {imageUri ? (
-                <Image source={{ uri: imageUri }} style={styles.image} resizeMode="cover" />
-              ) : (
-                <View style={styles.imagePrompt}>
-                  <Ionicons name="camera-outline" size={26} color={colors.marker} />
-                  <Text style={styles.imagePlaceholder}>Add a photo</Text>
-                </View>
-              )}
-            </TouchableOpacity>
-
-            {imageUri ? (
-              <TouchableOpacity
-                disabled={saving}
-                onPress={() => { setImageUri(null); setImageBase64(null) }}
-              >
-                <Text style={styles.removePhoto}>Remove photo</Text>
-              </TouchableOpacity>
-            ) : null}
-
-            <Text style={styles.label}>Item name</Text>
-            <TextInput
-              editable={!saving}
-              style={styles.input}
-              placeholder="Black AirPods case"
-              placeholderTextColor={colors.inkSoft}
-              value={title}
-              onChangeText={setTitle}
-            />
-
-            <Text style={styles.label}>Description</Text>
-            <TextInput
-              editable={!saving}
-              style={[styles.input, styles.multiline]}
-              placeholder="Color, brand, stickers, anything distinctive"
-              placeholderTextColor={colors.inkSoft}
-              value={description}
-              onChangeText={setDescription}
-              multiline
-            />
-
-            <Text style={styles.label}>Last known location</Text>
-            <TextInput
-              editable={!saving}
-              style={styles.input}
-              placeholder="Rice Hall, second floor lounge"
-              placeholderTextColor={colors.inkSoft}
-              value={location}
-              onChangeText={setLocation}
-            />
-
-            <Text style={styles.label}>Drop a pin where you lost it</Text>
-            <View style={styles.mapBox} pointerEvents={saving ? 'none' : 'auto'}>
-              <CampusMap pins={[]} selected={pin} onMapPress={setPin} />
-            </View>
-            <View style={styles.pinRow}>
-              <Text style={styles.pinHint}>
-                {pin ? 'Pin placed. Tap the map to move it.' : 'Tap anywhere on Central Grounds.'}
+          {/* 1. Where: map, then a general area OR an exact spot */}
+          <View style={styles.section}>
+            <View style={styles.sectionHead}>
+              <Text style={styles.sectionTitle} accessibilityRole="header">
+                Where did you lose it?
               </Text>
-              {pin ? (
-                <TouchableOpacity disabled={saving} onPress={() => setPin(null)}>
-                  <Text style={styles.clearPin}>Clear pin</Text>
-                </TouchableOpacity>
-              ) : null}
+              <Text style={styles.sectionSub}>People near your pin get notified.</Text>
             </View>
 
-            <Text style={styles.sectionLabel}>Indoors</Text>
-
-            <Text style={styles.label}>Building</Text>
-            <TextInput
-              editable={!saving}
-              style={styles.input}
-              placeholder="Rice Hall"
-              placeholderTextColor={colors.inkSoft}
-              value={building}
-              onChangeText={setBuilding}
-              maxLength={100}
-            />
-            {suggestions.length > 0 ? (
-              <View style={styles.suggestRow}>
-                {suggestions.map((name) => (
+            <View style={styles.mapCard} pointerEvents={saving ? 'none' : 'auto'}>
+              <View style={styles.map}>
+                <CampusMap pins={[]} selected={pin} onMapPress={setPin} />
+              </View>
+              <View style={styles.mapFooter}>
+                <Ionicons
+                  name={pin ? 'pin' : 'pin-outline'}
+                  size={16}
+                  color={pin ? colors.marker : colors.inkSoft}
+                />
+                <Text style={styles.mapHint}>
+                  {pin ? 'Pin placed. Tap the map to move it.' : 'Tap the map to drop a pin.'}
+                </Text>
+                {pin ? (
                   <TouchableOpacity
-                    key={name}
-                    style={styles.suggestChip}
-                    onPress={() => setBuilding(name)}
+                    onPress={() => setPin(null)}
+                    hitSlop={8}
                     accessibilityRole="button"
-                    accessibilityLabel={`Use ${name}`}
+                    accessibilityLabel="Clear pin"
                   >
-                    <Text style={styles.suggestText}>{name}</Text>
+                    <Text style={styles.link}>Clear</Text>
                   </TouchableOpacity>
-                ))}
-              </View>
-            ) : null}
-
-            <View style={styles.inlineRow}>
-              <View style={styles.inlineField}>
-                <Text style={styles.label}>Floor</Text>
-                <TextInput
-                  editable={!saving}
-                  style={styles.input}
-                  placeholder="2"
-                  placeholderTextColor={colors.inkSoft}
-                  value={floor}
-                  onChangeText={setFloor}
-                  maxLength={20}
-                />
-              </View>
-              <View style={styles.inlineField}>
-                <Text style={styles.label}>Room</Text>
-                <TextInput
-                  editable={!saving}
-                  style={styles.input}
-                  placeholder="120"
-                  placeholderTextColor={colors.inkSoft}
-                  value={room}
-                  onChangeText={setRoom}
-                  maxLength={20}
-                />
+                ) : null}
               </View>
             </View>
 
-            {error ? <Text style={styles.error}>{error}</Text> : null}
+            <View style={styles.segmented} accessibilityRole="tablist">
+              {LOCATION_MODES.map((mode) => {
+                const active = locationMode === mode.key
+                return (
+                  <TouchableOpacity
+                    key={mode.key}
+                    style={[styles.segment, active && styles.segmentActive]}
+                    disabled={saving}
+                    onPress={() => setLocationMode(mode.key)}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <Ionicons
+                      name={mode.icon}
+                      size={16}
+                      color={active ? colors.ink : colors.inkMid}
+                    />
+                    <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
+                      {mode.label}
+                    </Text>
+                  </TouchableOpacity>
+                )
+              })}
+            </View>
 
-            <TouchableOpacity
-              style={[styles.button, saving && styles.buttonDisabled]}
-              disabled={saving}
-              onPress={submitReport}
+            {locationMode === 'area' ? (
+              <Field label="Describe the area">
+                <Input
+                  icon="location-outline"
+                  editable={!saving}
+                  placeholder="Outside Clark Library, near the steps"
+                  value={location}
+                  onChangeText={setLocation}
+                  accessibilityLabel="General area"
+                />
+              </Field>
+            ) : (
+              <>
+                <Field label="Building" optional>
+                  <Input
+                    icon="business-outline"
+                    editable={!saving}
+                    placeholder="Rice Hall"
+                    value={building}
+                    onChangeText={setBuilding}
+                    maxLength={100}
+                    accessibilityLabel="Building"
+                  />
+                </Field>
+                {suggestions.length > 0 ? (
+                  <View style={styles.suggestRow}>
+                    {suggestions.map((name) => (
+                      <TouchableOpacity
+                        key={name}
+                        style={styles.suggestChip}
+                        onPress={() => setBuilding(name)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Use ${name}`}
+                      >
+                        <Ionicons name="business-outline" size={13} color={colors.marker} />
+                        <Text style={styles.suggestText}>{name}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                ) : null}
+
+                <View style={styles.inlineRow}>
+                  <Field label="Floor" style={styles.inlineField}>
+                    <Input
+                      editable={!saving}
+                      placeholder="2"
+                      value={floor}
+                      onChangeText={setFloor}
+                      maxLength={20}
+                      accessibilityLabel="Floor"
+                    />
+                  </Field>
+                  <Field label="Room" style={styles.inlineField}>
+                    <Input
+                      editable={!saving}
+                      placeholder="120"
+                      value={room}
+                      onChangeText={setRoom}
+                      maxLength={20}
+                      accessibilityLabel="Room"
+                    />
+                  </Field>
+                </View>
+              </>
+            )}
+          </View>
+
+          <View style={styles.divider} />
+
+          {/* 2. What: name, description, then the photo last */}
+          <View
+            style={styles.section}
+            onLayout={(e) => {
+              detailsY.current = e.nativeEvent.layout.y
+            }}
+          >
+            <Text style={styles.sectionTitle} accessibilityRole="header">
+              What did you lose?
+            </Text>
+
+            <Field label="Item name" error={titleMissing ? 'Give the item a name' : undefined}>
+              <Input
+                editable={!saving}
+                placeholder="Black AirPods case"
+                value={title}
+                onChangeText={setTitle}
+                invalid={titleMissing}
+                accessibilityLabel="Item name"
+              />
+            </Field>
+
+            <Field
+              label="Description"
+              error={descriptionMissing ? 'Add a few details so people can recognize it' : undefined}
             >
-              <Text style={styles.buttonText}>{saving ? 'Posting…' : 'Post report'}</Text>
-            </TouchableOpacity>
+              <Input
+                editable={!saving}
+                placeholder="Color, brand, stickers, anything distinctive"
+                value={description}
+                onChangeText={setDescription}
+                multiline
+                invalid={descriptionMissing}
+                accessibilityLabel="Description"
+              />
+            </Field>
+
+            <Field label="Photo" optional>
+              <View style={styles.photoRow}>
+                <View>
+                  <TouchableOpacity
+                    style={styles.photoTile}
+                    disabled={saving}
+                    onPress={pickImage}
+                    accessibilityRole="button"
+                    accessibilityLabel={imageUri ? 'Change photo' : 'Add a photo'}
+                  >
+                    {imageUri ? (
+                      <Image source={{ uri: imageUri }} style={styles.photoImage} resizeMode="cover" />
+                    ) : (
+                      <Ionicons name="camera-outline" size={26} color={colors.marker} />
+                    )}
+                  </TouchableOpacity>
+                  {imageUri ? (
+                    <TouchableOpacity
+                      style={styles.photoRemove}
+                      disabled={saving}
+                      onPress={removePhoto}
+                      hitSlop={8}
+                      accessibilityRole="button"
+                      accessibilityLabel="Remove photo"
+                    >
+                      <Ionicons name="close" size={14} color={colors.surface} />
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+                <TouchableOpacity
+                  style={styles.photoText}
+                  disabled={saving}
+                  onPress={pickImage}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                >
+                  <Text style={styles.photoTitle}>{imageUri ? 'Change photo' : 'Add a photo'}</Text>
+                  <Text style={styles.photoSub}>
+                    {imageUri ? 'Looks good. Tap the × to remove it.' : 'Helps people recognize it'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </Field>
           </View>
 
           <Text style={styles.note}>
@@ -279,6 +513,28 @@ const ReportScreen = () => {
           </Text>
         </View>
       </ScrollView>
+
+      <View style={styles.footer}>
+        <View style={styles.footerInner}>
+          {error ? (
+            <View style={styles.errorRow}>
+              <Ionicons name="alert-circle" size={16} color={colors.alert} />
+              <Text style={styles.errorText}>{error}</Text>
+            </View>
+          ) : null}
+          <TouchableOpacity
+            style={[styles.button, saving && styles.buttonDisabled]}
+            disabled={saving}
+            onPress={submitReport}
+            accessibilityRole="button"
+            accessibilityState={{ busy: saving, disabled: saving }}
+          >
+            {saving ? <ActivityIndicator size="small" color={colors.surface} /> : null}
+            <Text style={styles.buttonText}>{saving ? 'Posting…' : 'Post report'}</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
       <NavDrawer visible={menuOpen} onClose={() => setMenuOpen(false)} />
     </SafeAreaView>
   )
@@ -287,141 +543,222 @@ const ReportScreen = () => {
 export default ReportScreen
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: colors.ink },
-  band: {
-    backgroundColor: colors.ink,
+  safeArea: { flex: 1, backgroundColor: colors.surface },
+
+  // Header
+  header: {
+    backgroundColor: colors.surface,
     alignItems: 'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
     paddingTop: 8,
-    paddingBottom: 22,
+    paddingBottom: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'transparent',
   },
-  bandInner: {
+  headerScrolled: { borderBottomColor: colors.border },
+  headerInner: {
     width: '100%',
     maxWidth: layout.maxWidth,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
   },
-  bandText: { flex: 1 },
-  bandTitle: { ...font.bold, fontSize: 25, color: colors.surface, letterSpacing: -0.5 },
-  bandSub: { ...font.medium, fontSize: 13, color: '#9AA3BA', marginTop: 2 },
-  scroll: {
-    alignItems: 'center',
-    paddingTop: 18,
-    paddingBottom: 110,
-    paddingHorizontal: 16,
-    backgroundColor: colors.background,
-    flexGrow: 1,
+  headerTitle: {
+    ...font.bold,
+    flex: 1,
+    fontSize: 28,
+    color: colors.ink,
+    letterSpacing: -0.6,
   },
-  column: { width: '100%', maxWidth: layout.maxWidth },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: layout.radiusLg,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  imageBox: {
-    height: 170,
-    borderRadius: layout.radius,
-    borderWidth: 2,
-    borderColor: colors.border,
-    borderStyle: 'dashed',
+  iconButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: colors.background,
     alignItems: 'center',
     justifyContent: 'center',
-    overflow: 'hidden',
-    marginBottom: 18,
   },
-  imageBoxFilled: {
-    borderStyle: 'solid',
-    borderColor: colors.border,
-    marginBottom: 8,
+
+  // Scroll body
+  scroll: { flex: 1, backgroundColor: colors.surface },
+  scrollContent: {
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 32,
   },
-  image: { width: '100%', height: '100%' },
-  imagePrompt: { alignItems: 'center', gap: 6 },
-  imagePlaceholder: { ...font.medium, color: colors.inkMid, fontSize: 14 },
-  removePhoto: {
-    ...font.semibold,
-    color: colors.marker,
-    fontSize: 13,
-    marginBottom: 16,
-  },
-  sectionLabel: {
+  column: { width: '100%', maxWidth: layout.maxWidth },
+  section: { gap: 18 },
+  sectionHead: { gap: 4 },
+  sectionTitle: {
     ...font.bold,
-    fontSize: 12,
-    color: colors.inkSoft,
-    letterSpacing: 0.5,
-    marginBottom: 12,
-  },
-  label: {
-    ...font.semibold,
-    fontSize: 13,
+    fontSize: 19,
     color: colors.ink,
-    marginBottom: 6,
+    letterSpacing: -0.3,
   },
+  sectionSub: { ...font.regular, fontSize: 14, color: colors.inkMid },
+  divider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.border,
+    marginVertical: 28,
+  },
+
+  // Fields
+  field: { gap: 8 },
+  labelRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+  },
+  label: { ...font.semibold, fontSize: 14, color: colors.ink },
+  optional: { ...font.regular, fontSize: 13, color: colors.inkSoft },
+  fieldErrorRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  fieldError: { ...font.medium, fontSize: 13, color: colors.alert },
+  inputWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 50,
+    paddingHorizontal: 14,
+    borderRadius: RADIUS,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+    backgroundColor: colors.background,
+  },
+  inputWrapMultiline: { alignItems: 'flex-start', paddingVertical: 12 },
+  inputFocused: { borderColor: colors.ink, backgroundColor: colors.surface },
+  inputInvalid: { borderColor: colors.alert },
+  inputIcon: { marginRight: 10 },
   input: {
     ...font.regular,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 9,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 15,
+    flex: 1,
+    // 16px keeps mobile Safari from zooming into the field on the web build.
+    fontSize: 16,
     color: colors.ink,
-    backgroundColor: colors.background,
-    marginBottom: 18,
+    paddingVertical: 13,
+    // The wrapper draws the focus ring, so drop the browser's own outline.
+    outlineWidth: 0,
   },
-  multiline: { height: 92, textAlignVertical: 'top' },
-  mapBox: {
-    height: 240,
-    borderRadius: layout.radius,
+  inputMultiline: { minHeight: 96, paddingVertical: 0, textAlignVertical: 'top' },
+
+  // Map
+  mapCard: {
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: colors.border,
     overflow: 'hidden',
+    backgroundColor: colors.surface,
   },
-  pinRow: {
+  map: { height: 240 },
+  mapFooter: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 8,
-    marginBottom: 22,
-    gap: 12,
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
   },
-  pinHint: { ...font.regular, fontSize: 13, color: colors.inkMid, flex: 1 },
-  clearPin: { ...font.semibold, color: colors.marker, fontSize: 13 },
+  mapHint: { ...font.medium, flex: 1, fontSize: 13, color: colors.inkMid },
+  link: { ...font.semibold, fontSize: 14, color: colors.marker },
+
+  // General area / Exact spot switch
+  segmented: {
+    flexDirection: 'row',
+    padding: 4,
+    gap: 4,
+    borderRadius: RADIUS,
+    backgroundColor: colors.background,
+  },
+  segment: {
+    flex: 1,
+    height: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderRadius: 9,
+  },
+  segmentActive: {
+    backgroundColor: colors.surface,
+    boxShadow: '0 1px 3px rgba(17, 24, 39, 0.12)',
+  },
+  segmentText: { ...font.medium, fontSize: 14, color: colors.inkMid },
+  segmentTextActive: { ...font.semibold, color: colors.ink },
+
+  // Building suggestions and floor/room
   inlineRow: { flexDirection: 'row', gap: 12 },
   inlineField: { flex: 1 },
-  error: {
-    ...font.semibold,
-    color: colors.alert,
-    fontSize: 13,
-    marginBottom: 12,
-    marginTop: -6,
-  },
-  button: {
-    backgroundColor: colors.marker,
-    borderRadius: 9,
-    paddingVertical: 15,
+  suggestRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: -8 },
+  suggestChip: {
+    flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 2,
+    gap: 5,
+    backgroundColor: colors.markerSoft,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
   },
-  buttonDisabled: { opacity: 0.6 },
-  buttonText: { ...font.semibold, color: colors.surface, fontSize: 16 },
+  suggestText: { ...font.semibold, fontSize: 13, color: colors.marker },
+
+  // Photo
+  photoRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  photoTile: {
+    width: 76,
+    height: 76,
+    borderRadius: 14,
+    backgroundColor: colors.markerSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  photoImage: { width: '100%', height: '100%' },
+  photoRemove: {
+    position: 'absolute',
+    top: -6,
+    right: -6,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: colors.ink,
+    borderWidth: 2,
+    borderColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  photoText: { flex: 1, gap: 2 },
+  photoTitle: { ...font.semibold, fontSize: 15, color: colors.ink },
+  photoSub: { ...font.regular, fontSize: 13, color: colors.inkMid },
+
   note: {
     ...font.regular,
     fontSize: 13,
     color: colors.inkSoft,
     textAlign: 'center',
-    marginTop: 18,
     lineHeight: 19,
+    marginTop: 28,
   },
-  suggestRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 },
-  suggestChip: {
-    backgroundColor: colors.markerSoft,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+
+  // Sticky footer
+  footer: {
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    backgroundColor: colors.surface,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
   },
-  suggestText: { ...font.semibold, fontSize: 13, color: colors.marker },
+  footerInner: { width: '100%', maxWidth: layout.maxWidth, gap: 10 },
+  errorRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  errorText: { ...font.medium, flex: 1, fontSize: 13, color: colors.alert },
+  button: {
+    height: 52,
+    borderRadius: RADIUS,
+    backgroundColor: colors.marker,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  buttonDisabled: { opacity: 0.6 },
+  buttonText: { ...font.semibold, fontSize: 16, color: colors.surface },
 })
