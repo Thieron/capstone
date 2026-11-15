@@ -38,6 +38,7 @@ import { colors, layout } from '../../theme/colors'
 import { font } from '../../theme/type'
 import { knownBuildings, suggestBuildings } from '../../lib/hotspots'
 import NavDrawer from '../../components/NavDrawer'
+import { useFriends } from '../../lib/friends'
 
 // AI Citation
 // Description: Lost item report creation screen
@@ -48,6 +49,8 @@ import NavDrawer from '../../components/NavDrawer'
 // Redesigned with Claude on 2026-11-14 for a cleaner layout: light header,
 // map first, a "General area" / "Exact spot" location switch, item details,
 // photo last, inline field errors, and a sticky Post button.
+// Updated with Claude on 2026-11-14 to add an "Everyone / Friends only"
+// visibility choice (enforced by row-level security on lost_reports).
 
 type IconName = ComponentProps<typeof Ionicons>['name']
 
@@ -60,6 +63,47 @@ const LOCATION_MODES = [
 ] as const satisfies readonly { key: string; label: string; icon: IconName }[]
 
 type LocationMode = (typeof LOCATION_MODES)[number]['key']
+
+// Who can see the search. 'friends' is enforced server-side by row-level security.
+const VISIBILITY_OPTIONS = [
+  { key: 'public', label: 'Everyone', icon: 'globe-outline' },
+  { key: 'friends', label: 'Friends only', icon: 'people-outline' },
+] as const satisfies readonly { key: string; label: string; icon: IconName }[]
+
+type Visibility = (typeof VISIBILITY_OPTIONS)[number]['key']
+
+type SegmentOption<T extends string> = { key: T; label: string; icon: IconName }
+
+type SegmentedProps<T extends string> = {
+  options: readonly SegmentOption<T>[]
+  value: T
+  onChange: (key: T) => void
+  disabled?: boolean
+}
+
+// Two-option pill switch, used for the location style and for visibility.
+const Segmented = <T extends string>({ options, value, onChange, disabled }: SegmentedProps<T>) => (
+  <View style={styles.segmented} accessibilityRole="tablist">
+    {options.map((option) => {
+      const active = value === option.key
+      return (
+        <TouchableOpacity
+          key={option.key}
+          style={[styles.segment, active && styles.segmentActive]}
+          disabled={disabled}
+          onPress={() => onChange(option.key)}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: active }}
+        >
+          <Ionicons name={option.icon} size={16} color={active ? colors.ink : colors.inkMid} />
+          <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
+            {option.label}
+          </Text>
+        </TouchableOpacity>
+      )
+    })}
+  </View>
+)
 
 type FieldProps = {
   label: string
@@ -132,7 +176,7 @@ const Input = ({ icon, invalid, multiline, style, onFocus, onBlur, ...rest }: In
 
 const ReportScreen = () => {
   const router = useRouter()
-  const { addReport, reports } = useReports()
+  const { addReport, reports, userId } = useReports()
   const { showToast } = useToast()
   // ComponentRef reads the ref type off ScrollView's props, so this works whether
   // the installed React Native types ScrollView as a class or a function component.
@@ -154,6 +198,12 @@ const ReportScreen = () => {
   const [menuOpen, setMenuOpen] = useState(false)
   const [attempted, setAttempted] = useState(false)
   const [scrolled, setScrolled] = useState(false)
+  const [visibility, setVisibility] = useState<Visibility>('public')
+  const {
+    friends,
+    loaded: friendsLoaded,
+    refresh: refreshFriends,
+  } = useFriends(userId, { includeCode: false })
   // Recomputed only when the reports list changes, not on every keystroke.
   const buildings = useMemo(() => knownBuildings(reports), [reports])
   const suggestions = suggestBuildings(buildings, building)
@@ -171,8 +221,26 @@ const ReportScreen = () => {
     }, []),
   )
 
+  // Friends may have been added on the Profile tab since this one was last open.
+  useFocusEffect(
+    useCallback(() => {
+      void refreshFriends()
+    }, [refreshFriends]),
+  )
+
   const titleMissing = attempted && !title.trim()
   const descriptionMissing = attempted && !description.trim()
+
+  const friendCount = friends.length
+  const friendsOnlyWithNoFriends = visibility === 'friends' && friendsLoaded && friendCount === 0
+  const visibilityHint =
+    visibility === 'public'
+      ? 'Anyone on PinIt can see this search and help.'
+      : friendsOnlyWithNoFriends
+        ? "You haven't added any friends yet, so nobody else would see this."
+        : friendsLoaded
+          ? `Only you and your ${friendCount} ${friendCount === 1 ? 'friend' : 'friends'} can see this search.`
+          : 'Only you and your friends can see this search.'
 
   // Image selection follows the Expo SDK 57 ImagePicker API
   // Source: https://docs.expo.dev/versions/v57.0.0/sdk/imagepicker/
@@ -207,6 +275,7 @@ const ReportScreen = () => {
     setRoom('')
     setImageUri(null)
     setImageBase64(null)
+    setVisibility('public')
     setAttempted(false)
     setError('')
   }
@@ -219,6 +288,11 @@ const ReportScreen = () => {
       setAttempted(true)
       setError('')
       scrollRef.current?.scrollTo({ y: Math.max(0, detailsY.current - 8), animated: true })
+      return
+    }
+    if (friendsOnlyWithNoFriends) {
+      tapWarning()
+      setError('Add a friend first, or switch to Everyone.')
       return
     }
 
@@ -248,6 +322,7 @@ const ReportScreen = () => {
         room: exact ? room.trim() : '',
         imageUri,
         imageBase64,
+        visibility,
       })
 
       tapSuccess()
@@ -303,7 +378,11 @@ const ReportScreen = () => {
               <Text style={styles.sectionTitle} accessibilityRole="header">
                 Where did you lose it?
               </Text>
-              <Text style={styles.sectionSub}>People near your pin get notified.</Text>
+              <Text style={styles.sectionSub}>
+                {visibility === 'friends'
+                  ? 'Only friends near your pin get notified.'
+                  : 'People near your pin get notified.'}
+              </Text>
             </View>
 
             <View style={styles.mapCard} pointerEvents={saving ? 'none' : 'auto'}>
@@ -332,30 +411,12 @@ const ReportScreen = () => {
               </View>
             </View>
 
-            <View style={styles.segmented} accessibilityRole="tablist">
-              {LOCATION_MODES.map((mode) => {
-                const active = locationMode === mode.key
-                return (
-                  <TouchableOpacity
-                    key={mode.key}
-                    style={[styles.segment, active && styles.segmentActive]}
-                    disabled={saving}
-                    onPress={() => setLocationMode(mode.key)}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: active }}
-                  >
-                    <Ionicons
-                      name={mode.icon}
-                      size={16}
-                      color={active ? colors.ink : colors.inkMid}
-                    />
-                    <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                      {mode.label}
-                    </Text>
-                  </TouchableOpacity>
-                )
-              })}
-            </View>
+            <Segmented
+              options={LOCATION_MODES}
+              value={locationMode}
+              onChange={setLocationMode}
+              disabled={saving}
+            />
 
             {locationMode === 'area' ? (
               <Field label="Describe the area">
@@ -507,6 +568,45 @@ const ReportScreen = () => {
               </View>
             </Field>
           </View>
+
+          {/* 3. Who can see it (signed-in users only; guests have no friends list) */}
+          {userId ? (
+            <>
+              <View style={styles.divider} />
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle} accessibilityRole="header">
+                  Who can see this?
+                </Text>
+                <Segmented
+                  options={VISIBILITY_OPTIONS}
+                  value={visibility}
+                  onChange={(next) => {
+                    setVisibility(next)
+                    setError('')
+                  }}
+                  disabled={saving}
+                />
+                <View style={styles.visibilityHint}>
+                  <Ionicons
+                    name={friendsOnlyWithNoFriends ? 'alert-circle-outline' : 'information-circle-outline'}
+                    size={16}
+                    color={friendsOnlyWithNoFriends ? colors.marker : colors.inkSoft}
+                  />
+                  <Text style={styles.visibilityHintText}>{visibilityHint}</Text>
+                </View>
+                {friendsOnlyWithNoFriends ? (
+                  <TouchableOpacity
+                    style={styles.addFriendsLink}
+                    onPress={() => router.push('/profile')}
+                    accessibilityRole="link"
+                  >
+                    <Ionicons name="person-add-outline" size={15} color={colors.marker} />
+                    <Text style={styles.link}>Add friends on your Profile</Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+            </>
+          ) : null}
 
           <Text style={styles.note}>
             Reports stay active for 24 hours. Extend or close yours from My Reports.
@@ -684,6 +784,11 @@ const styles = StyleSheet.create({
   },
   segmentText: { ...font.medium, fontSize: 14, color: colors.inkMid },
   segmentTextActive: { ...font.semibold, color: colors.ink },
+
+  // Visibility
+  visibilityHint: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: -6 },
+  visibilityHintText: { ...font.regular, flex: 1, fontSize: 13, lineHeight: 18, color: colors.inkMid },
+  addFriendsLink: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: -8 },
 
   // Building suggestions and floor/room
   inlineRow: { flexDirection: 'row', gap: 12 },

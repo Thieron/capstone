@@ -28,6 +28,7 @@ import { useLocationPoll } from '../../lib/useLocationPoll'
 import { useSearchZoneAlerts } from '../../lib/useSearchZoneAlerts'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import NavDrawer from '../../components/NavDrawer'
+import FriendsSection from '../../components/FriendsSection'
 
 const LOCATION_KEY = 'settings.locationAccess'
 
@@ -35,6 +36,8 @@ const LOCATION_KEY = 'settings.locationAccess'
 // Sign out logic carried over from Hanzhe's home screen implementation.
 // Sign out sits as the last row of the settings list, matching the pattern
 // used by Instagram, X, and Discord.
+// AI Use: Friends section (friend code, add by code, friends list) added with
+// Claude on 2026-11-14; see components/FriendsSection.tsx.
 const Profile = () => {
   const router = useRouter()
   const { guest } = useLocalSearchParams<{ guest?: string }>()
@@ -93,7 +96,7 @@ const Profile = () => {
     }
   }, [isGuest])
 
-    const posted = reports.length
+  const posted = reports.length
   const resolved = reports.filter((r) => r.status === 'resolved').length
   const joined = requests.filter((q) => q.status === 'approved' && q.requesterId === userId).length
   // Use the same ranking function the Ranks screen uses, so the two screens can
@@ -144,14 +147,14 @@ const Profile = () => {
       <View style={styles.band}>
         <View style={styles.bandInner}>
           <View style={styles.bandTop}>
-          <TouchableOpacity
-            onPress={() => setMenuOpen(true)}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Open menu"
-          >
-            <Ionicons name="menu" size={26} color={colors.surface} />
-          </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => setMenuOpen(true)}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Open menu"
+            >
+              <Ionicons name="menu" size={26} color={colors.surface} />
+            </TouchableOpacity>
           </View>
 
           <TouchableOpacity
@@ -226,7 +229,7 @@ const Profile = () => {
               <Text style={styles.xpValue}>{score.xp} XP</Text>
             </View>
             <View style={styles.barTrack}>
-            <View style={[styles.barFill, { width: `${(score.xpIntoLevel / XP_PER_LEVEL) * 100}%` }]} />
+              <View style={[styles.barFill, { width: `${(score.xpIntoLevel / XP_PER_LEVEL) * 100}%` }]} />
             </View>
             <Text style={styles.xpLabel}>
               {score.xpToNextLevel} XP to level {score.level + 1} · View ranks
@@ -284,6 +287,12 @@ const Profile = () => {
               </View>
             </>
           ) : null}
+
+          <Text style={styles.sectionHeading}>Friends</Text>
+          <FriendsSection
+            userId={isGuest ? null : userId}
+            onSignIn={() => router.replace('/')}
+          />
 
           <Text style={styles.sectionHeading}>Settings</Text>
 

@@ -43,6 +43,7 @@ type NewReportInput = {
   floor?: string | null
   room?: string | null
   imageUri: string | null
+  visibility?: 'public' | 'friends'
 }
 
 type ReportsContextType = {
@@ -172,6 +173,9 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
         floor: input.floor?.trim() || null,
         room: input.room?.trim() || null,
         image_path: imagePath,
+        // 'friends' hides the report from non-friends via row-level security
+        // (supabase/migrations/20261114231500_friends_only_reports.sql).
+        visibility: input.visibility ?? 'public',
       }).select().single()
       if (error) throw error
       if (owner === currentUser.current) {
