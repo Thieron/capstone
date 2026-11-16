@@ -14,6 +14,7 @@ import { ReportsProvider } from '../context/ReportsContext'
 import { NotificationsProvider } from '../context/NotificationsContext'
 import { ToastProvider } from '../context/ToastContext'
 import ProgressWatcher from '../components/ProgressWatcher'
+import PushResponseHandler from '../components/PushResponseHandler'
 import { colors } from '../theme/colors'
 
 SplashScreen.preventAutoHideAsync().catch(() => {})
@@ -49,6 +50,8 @@ export default function RootLayout() {
         <ToastProvider>
           {/* Renders nothing; announces level and trust promotions. */}
           <ProgressWatcher />
+          {/* Renders nothing; opens the right screen when a push is tapped. */}
+          {Platform.OS !== 'web' && <PushResponseHandler />}
           <Frame>
             <Stack screenOptions={{ headerShown: false }} />
           </Frame>

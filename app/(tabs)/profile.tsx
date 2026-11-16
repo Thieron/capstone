@@ -17,6 +17,7 @@ import * as ImagePicker from 'expo-image-picker'
 import googleSignin from '../../lib/googleSignin'
 import { supabase } from '../../lib/supabase'
 import { useReports } from '../../context/ReportsContext'
+import { useNotifications } from '../../context/NotificationsContext'
 import { buildLeaderboard, scoreFrom, XP_PER_LEVEL } from '../../lib/xp'
 import TrustBadge from '../../components/TrustBadge'
 import { TRUST_LABEL, nextTier, trustForUser } from '../../lib/trust'
@@ -44,6 +45,7 @@ const Profile = () => {
   const isGuest = guest === '1'
 
   const { myReports: reports, reports: allReports, requests, userId } = useReports()
+  const { unregisterPush } = useNotifications()
 
   const [name, setName] = useState(isGuest ? 'Guest' : 'User')
   const [draftName, setDraftName] = useState(isGuest ? 'Guest' : 'User')
@@ -129,6 +131,11 @@ const Profile = () => {
       // Clear the native Google session so the account picker shows next time.
       // Skipped on web and in Expo Go; ignore errors if the user never used Google.
       await googleSignin?.GoogleSignin.signOut().catch(() => { })
+
+      // Remove this device's push token while still signed in (the database
+      // only lets users delete their own). Never throws.
+      // AI Use: Added with Claude on 2026-11-16 for push notifications.
+      await unregisterPush()
 
       const { error } = await supabase.auth.signOut()
       if (error) {

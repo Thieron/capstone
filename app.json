@@ -12,6 +12,7 @@
     },
     "android": {
       "package": "com.pinit.app",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -33,6 +34,12 @@
       ],
       "expo-splash-screen",
       "expo-font",
+      [
+        "expo-notifications",
+        {
+          "color": "#E57200"
+        }
+      ],
       [
         "expo-location",
         {
