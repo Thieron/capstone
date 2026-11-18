@@ -8,7 +8,7 @@ import {
   stateOf,
   timeLeft,
 } from '../lib/reportState'
-import { colors, layout } from '../theme/colors'
+import { colors, layout, shadow } from '../theme/colors'
 import { font } from '../theme/type'
 
 // Shared card used by the active feed and My Reports.
@@ -93,11 +93,10 @@ export default function ReportCard({ report, showStatus, footer }: Props) {
 
 const styles = StyleSheet.create({
   card: {
+    ...shadow.card,
     flexDirection: 'row',
     backgroundColor: colors.surface,
     borderRadius: layout.radius,
-    borderWidth: 1,
-    borderColor: colors.border,
     marginBottom: 10,
     overflow: 'hidden',
   },

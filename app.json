@@ -38,6 +38,13 @@
         {
           "locationWhenInUsePermission": "PinIt uses your location to alert you when you're near a lost item."
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "PinIt uses your photo library so you can add a picture of a lost item.",
+          "cameraPermission": "PinIt uses your camera so you can photograph an item on the spot."
+        }
       ]
     ],
     "extra": {

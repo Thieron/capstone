@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Animated,
   Easing,
+  PanResponder,
   LayoutChangeEvent,
   RefreshControl,
   ScrollView,
@@ -18,9 +19,12 @@ import CampusMap from '../../components/CampusMap'
 import NavDrawer from '../../components/NavDrawer'
 import ScreenHeader, { HeaderButton } from '../../components/ScreenHeader'
 import { useReports } from '../../context/ReportsContext'
-import { SEARCH_RADIUS_M, type MapPin } from '../../lib/campus'
-import { colors, layout } from '../../theme/colors'
+import * as Location from 'expo-location'
+import { SEARCH_RADIUS_M, type Coordinate, type MapPin } from '../../lib/campus'
+import { useToast } from '../../context/ToastContext'
+import { colors, layout, shadow } from '../../theme/colors'
 import { font } from '../../theme/type'
+import { tapLight, tapWarning } from '../../lib/haptics'
 
 // The map is the screen, not a card on it. The list of pinned reports rides
 // over it in a sheet, which is the pattern the UI kit uses and the reason the
@@ -41,10 +45,70 @@ const MapScreen = () => {
   // tab bar both eat into it.
   const [areaHeight, setAreaHeight] = useState(0)
   const slide = useRef(new Animated.Value(0)).current
+  const { showToast } = useToast()
+  const [me, setMe] = useState<Coordinate | null>(null)
+  const [locating, setLocating] = useState(false)
+  // Bumped on every press so a second tap recentres after panning away.
+  const [recenterKey, setRecenterKey] = useState(0)
+
+  const locate = async () => {
+    if (locating) return
+    tapLight()
+    setLocating(true)
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync()
+      if (status !== Location.PermissionStatus.GRANTED) {
+        tapWarning()
+        showToast('Location permission is off')
+        return
+      }
+      const pos = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      })
+      setMe({ latitude: pos.coords.latitude, longitude: pos.coords.longitude })
+      setRecenterKey((n) => n + 1)
+    } catch {
+      tapWarning()
+      showToast('Could not get your location')
+    } finally {
+      setLocating(false)
+    }
+  }
 
   const sheetHeight = areaHeight ? Math.max(300, Math.round(areaHeight * 0.72)) : 340
   const hidden = Math.max(0, sheetHeight - PEEK)
 
+  // PanResponder.create runs once, so the handlers would capture the first
+  // height and the first settle for the life of the screen. These refs are
+  // how they see the current ones.
+  const hiddenRef = useRef(0)
+  const settleRef = useRef<(open: boolean) => void>(() => { })
+  hiddenRef.current = hidden
+
+  // Where the sheet is right now, kept outside React so the drag handlers can
+  // read it without re-rendering on every frame.
+  const offset = useRef(0)
+  const dragStart = useRef(0)
+  useEffect(() => {
+    const id = slide.addListener(({ value }) => { offset.current = value })
+    return () => slide.removeListener(id)
+  }, [slide])
+
+  const settle = useCallback((open: boolean) => {
+    // A tick as the sheet commits to an end, the way a real sheet detents.
+    tapLight()
+    setSheetOpen(open)
+    Animated.timing(slide, {
+      toValue: open ? 0 : hidden,
+      duration: 220,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start()
+  }, [hidden, slide])
+  settleRef.current = settle
+
+  // Keeps the sheet in step when something other than a drag changes it, such
+  // as focusing the search field, or the height changing on rotation.
   useEffect(() => {
     Animated.timing(slide, {
       toValue: sheetOpen ? 0 : hidden,
@@ -53,6 +117,43 @@ const MapScreen = () => {
       useNativeDriver: true,
     }).start()
   }, [sheetOpen, hidden, slide])
+
+  // Drag the handle to move the sheet, rather than only tapping to toggle.
+  // A short press with almost no movement still counts as a tap, so the old
+  // behaviour survives inside the new one.
+  const drag = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dy) > 3,
+      onPanResponderGrant: () => {
+        // stopAnimation takes a callback with the stopped value, but under the
+        // native driver that callback arrives a frame or two later, which can
+        // be after the first move. The listener above keeps offset current, so
+        // read that instead and let the callback go.
+        slide.stopAnimation()
+        dragStart.current = offset.current
+      },
+      onPanResponderMove: (_e, g) => {
+        // 0 is fully open and `hidden` is collapsed, so the sheet cannot be
+        // dragged past either end.
+        const next = Math.min(Math.max(dragStart.current + g.dy, 0), hiddenRef.current)
+        slide.setValue(next)
+      },
+      onPanResponderRelease: (_e, g) => {
+        const travelled = Math.abs(g.dy)
+        if (travelled < 5) {
+          settleRef.current(offset.current > hiddenRef.current / 2)
+          return
+        }
+        // A fast flick wins over where the sheet happens to have landed.
+        if (Math.abs(g.vy) > 0.5) {
+          settleRef.current(g.vy < 0)
+          return
+        }
+        settleRef.current(offset.current < hiddenRef.current / 2)
+      },
+    })
+  ).current
 
   const onRefresh = async () => {
     setRefreshing(true)
@@ -100,23 +201,53 @@ const MapScreen = () => {
         style={styles.area}
         onLayout={(e: LayoutChangeEvent) => setAreaHeight(e.nativeEvent.layout.height)}
       >
-        <CampusMap pins={pins} onPinPress={(pin) => router.push(`/item/${pin.id}`)} />
+        <CampusMap
+          pins={pins}
+          onPinPress={(pin) => router.push(`/item/${pin.id}`)}
+          userLocation={me}
+          recenterKey={recenterKey}
+        />
 
         <View style={styles.radiusChip} pointerEvents="none">
           <Text style={styles.radiusChipText}>Search radius {SEARCH_RADIUS_M}m</Text>
         </View>
 
+        {/* Rides on the lip of the sheet, where the kit puts it. The sheet
+            animates from `hidden` down to 0, so subtracting `hidden` gives a
+            button that sits still while collapsed and travels up with the
+            sheet as it opens, instead of being swallowed by it. */}
+        <Animated.View
+          style={[
+            styles.locate,
+            { bottom: PEEK + 14, transform: [{ translateY: Animated.subtract(slide, hidden) }] },
+          ]}
+        >
+          <TouchableOpacity
+            style={styles.locateHit}
+            onPress={() => void locate()}
+            disabled={locating}
+            accessibilityRole="button"
+            accessibilityLabel="Centre the map on me"
+          >
+            <Ionicons
+              name={locating ? 'ellipsis-horizontal' : 'locate'}
+              size={20}
+              color={colors.ink}
+            />
+          </TouchableOpacity>
+        </Animated.View>
+
         <Animated.View
           style={[styles.sheet, { height: sheetHeight, transform: [{ translateY: slide }] }]}
         >
-          <TouchableOpacity
+          <View
             style={styles.grabArea}
-            onPress={() => setSheetOpen((open) => !open)}
-            accessibilityRole="button"
+            {...drag.panHandlers}
+            accessibilityRole="adjustable"
             accessibilityLabel={sheetOpen ? 'Collapse the list' : 'Expand the list'}
           >
             <View style={styles.grab} />
-          </TouchableOpacity>
+          </View>
 
           <View style={styles.searchRow}>
             <Ionicons name="search" size={16} color={colors.inkSoft} />
@@ -214,6 +345,7 @@ const styles = StyleSheet.create({
   // Leaflet's panes sit high on web, so anything floating over the map has to
   // clear them.
   radiusChip: {
+    ...shadow.raised,
     position: 'absolute',
     top: 12,
     alignSelf: 'center',
@@ -222,25 +354,33 @@ const styles = StyleSheet.create({
     borderRadius: 7,
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderWidth: 1,
-    borderColor: colors.border,
   },
   radiusChipText: { ...font.semibold, fontSize: 12, color: colors.inkMid },
+  locate: {
+    ...shadow.raised,
+    position: 'absolute',
+    right: 16,
+    zIndex: 1000,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.surface,
+  },
+  locateHit: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   sheet: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: 0,
     zIndex: 1000,
+    ...shadow.raised,
     backgroundColor: colors.surface,
     borderTopLeftRadius: 18,
     borderTopRightRadius: 18,
-    borderTopWidth: 1,
-    borderColor: colors.border,
     paddingHorizontal: 16,
   },
-  grabArea: { alignItems: 'center', paddingVertical: 10 },
-  grab: { width: 38, height: 4, borderRadius: 2, backgroundColor: colors.border },
+  grabArea: { alignItems: 'center', paddingTop: 10, paddingBottom: 12, marginBottom: -4 },
+  grab: { width: 44, height: 5, borderRadius: 3, backgroundColor: colors.border },
   searchRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -283,13 +423,12 @@ const styles = StyleSheet.create({
     lineHeight: 19,
   },
   pinRow: {
+    ...shadow.card,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     backgroundColor: colors.surface,
     borderRadius: layout.radius,
-    borderWidth: 1,
-    borderColor: colors.border,
     padding: 12,
     marginBottom: 8,
   },

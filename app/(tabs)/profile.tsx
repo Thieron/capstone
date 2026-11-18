@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { ComponentRef } from 'react'
 import {
   Alert,
   Image,
@@ -12,19 +13,20 @@ import {
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
-import { useLocalSearchParams, useRouter } from 'expo-router'
+import { useLocalSearchParams, useRouter, useScrollToTop } from 'expo-router'
 import * as ImagePicker from 'expo-image-picker'
 import googleSignin from '../../lib/googleSignin'
 import { supabase } from '../../lib/supabase'
 import { signOut } from '../../lib/auth'
 import { useReports } from '../../context/ReportsContext'
+import { useToast } from '../../context/ToastContext'
 import { buildLeaderboard, scoreFrom, XP_PER_LEVEL } from '../../lib/xp'
 import TrustBadge from '../../components/TrustBadge'
 import { TRUST_LABEL, nextTier, trustForUser } from '../../lib/trust'
 import { badgesFor } from '../../lib/badges'
 import BadgeRow from '../../components/BadgeRow'
 import { SEARCH_RADIUS_M } from '../../lib/campus'
-import { colors, layout } from '../../theme/colors'
+import { colors, layout, shadow } from '../../theme/colors'
 import { font } from '../../theme/type'
 import { useLocationPoll } from '../../lib/useLocationPoll'
 import { useSearchZoneAlerts } from '../../lib/useSearchZoneAlerts'
@@ -54,11 +56,18 @@ const Profile = () => {
   const [name, setName] = useState(isGuest ? 'Guest' : 'User')
   const [draftName, setDraftName] = useState(isGuest ? 'Guest' : 'User')
   const [editing, setEditing] = useState(false)
+  const [savingName, setSavingName] = useState(false)
+  const { showToast } = useToast()
   const [avatar, setAvatar] = useState<string | null>(null)
   const [signingOut, setSigningOut] = useState(false)
   // Ranks opens as a slide-over from the XP card instead of its own tab.
   const [menuOpen, setMenuOpen] = useState(false)
   const { scrolled, scrollProps } = useHeaderScroll()
+  // Tapping the tab you are already on scrolls back to the top, the way it
+  // does in every other phone app. expo-router re-exports the hook, so this
+  // needs no navigation dependency of its own.
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
+  useScrollToTop(scrollRef)
   const { coords, updatedAt, polling, error: locationError, start, stop } = useLocationPoll()
   useSearchZoneAlerts(coords, updatedAt)
 
@@ -122,10 +131,34 @@ const Profile = () => {
     if (!result.canceled) setAvatar(result.assets[0].uri)
   }
 
-  const saveName = () => {
-    if (draftName.trim()) setName(draftName.trim())
-    else setDraftName(name)
-    setEditing(false)
+  // Writes the name to the account, not just to this screen. It used to set
+  // React state and stop there, so the old name came back on the next auth
+  // event or app launch. full_name is also what the owner_name triggers copy
+  // onto reports, so this is the field that has to change.
+  const saveName = async () => {
+    const next = draftName.trim()
+    if (!next) {
+      setDraftName(name)
+      setEditing(false)
+      return
+    }
+    if (next === name) {
+      setEditing(false)
+      return
+    }
+
+    setSavingName(true)
+    try {
+      const { error } = await supabase.auth.updateUser({ data: { full_name: next } })
+      if (error) throw error
+      setName(next)
+      setEditing(false)
+      showToast('Name updated')
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not save your name')
+    } finally {
+      setSavingName(false)
+    }
   }
 
   // Sign out follows the same Supabase auth flow used in index.tsx, which
@@ -137,7 +170,7 @@ const Profile = () => {
       router.replace('/')
     } catch (error) {
       Alert.alert(
-        'Sign out failed',
+        'Log out failed',
         error instanceof Error ? error.message : 'Please try again.'
       )
     } finally {
@@ -153,7 +186,7 @@ const Profile = () => {
         actions={<HeaderButton icon="menu" label="Open menu" onPress={() => setMenuOpen(true)} />}
       />
 
-      <ScrollView {...scrollProps} contentContainerStyle={styles.scroll}>
+      <ScrollView ref={scrollRef} {...scrollProps} contentContainerStyle={styles.scroll}>
         <View style={styles.column}>
           {/* The avatar block lived in the navy band. With the band gone
               it is content, centred at the top of the page. */}
@@ -188,8 +221,13 @@ const Profile = () => {
                   placeholder="Display name"
                   placeholderTextColor={colors.inkSoft}
                 />
-                <TouchableOpacity style={styles.save} onPress={saveName}>
-                  <Text style={styles.saveText}>Save</Text>
+                <TouchableOpacity
+                  style={[styles.save, savingName && styles.disabled]}
+                  onPress={() => void saveName()}
+                  disabled={savingName}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.saveText}>{savingName ? 'Saving…' : 'Save'}</Text>
                 </TouchableOpacity>
               </View>
             ) : (
@@ -199,11 +237,14 @@ const Profile = () => {
                 <TouchableOpacity
                   style={styles.nameRow}
                   onPress={() => setEditing(true)}
+                  disabled={isGuest}
                   accessibilityRole="button"
-                  accessibilityLabel="Edit display name"
+                  accessibilityLabel={isGuest ? 'Display name' : 'Edit display name'}
                 >
                   <Text style={styles.name}>{name}</Text>
-                  <Ionicons name="pencil" size={14} color={colors.inkSoft} />
+                  {isGuest ? null : (
+                    <Ionicons name="pencil" size={14} color={colors.inkSoft} />
+                  )}
                 </TouchableOpacity>
                 <Text style={styles.affiliation}>
                   {isGuest ? 'Browsing as a guest' : 'University of Virginia'}
@@ -353,7 +394,7 @@ const Profile = () => {
           {isGuest ? (
             <TouchableOpacity style={styles.accountRow} onPress={() => router.replace('/')}>
               <Ionicons name="log-in-outline" size={17} color={colors.marker} />
-              <Text style={styles.settingSignIn}>Sign in</Text>
+              <Text style={styles.settingSignIn}>Log in</Text>
             </TouchableOpacity>
           ) : (
             <TouchableOpacity
@@ -363,7 +404,7 @@ const Profile = () => {
             >
               <Ionicons name="log-out-outline" size={17} color={colors.alert} />
               <Text style={[styles.settingSignOut, signingOut && styles.disabled]}>
-                {signingOut ? 'Signing out…' : 'Sign out'}
+                {signingOut ? 'Logging out…' : 'Log out'}
               </Text>
             </TouchableOpacity>
           )}
@@ -439,10 +480,9 @@ const styles = StyleSheet.create({
   },
   column: { width: '100%', maxWidth: layout.maxWidth },
   xpCard: {
+    ...shadow.card,
     backgroundColor: colors.surface,
     borderRadius: layout.radiusLg,
-    borderWidth: 1,
-    borderColor: colors.border,
     padding: 18,
   },
   xpTop: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
@@ -459,33 +499,30 @@ const styles = StyleSheet.create({
   barFill: { height: '100%', borderRadius: 3, backgroundColor: colors.marker },
   stats: { flexDirection: 'row', gap: 9, marginTop: 10 },
   stat: {
+    ...shadow.card,
     flex: 1,
     backgroundColor: colors.surface,
     borderRadius: layout.radius,
-    borderWidth: 1,
-    borderColor: colors.border,
     paddingVertical: 16,
     alignItems: 'center',
   },
   statValue: { ...font.bold, fontSize: 22, color: colors.ink },
   startCard: {
+    ...shadow.card,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     backgroundColor: colors.surface,
     borderRadius: layout.radius,
-    borderWidth: 1,
-    borderColor: colors.border,
     paddingHorizontal: 14,
     paddingVertical: 15,
     marginTop: 12,
   },
   startBody: { flex: 1 },
   progressCard: {
+    ...shadow.card,
     backgroundColor: colors.surface,
     borderRadius: layout.radius,
-    borderWidth: 1,
-    borderColor: colors.border,
     paddingHorizontal: 14,
     paddingVertical: 13,
   },
@@ -510,10 +547,9 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   settingsCard: {
+    ...shadow.card,
     backgroundColor: colors.surface,
     borderRadius: layout.radius,
-    borderWidth: 1,
-    borderColor: colors.border,
     paddingHorizontal: 16,
   },
   settingRow: {
@@ -539,13 +575,12 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   accountRow: {
+    ...shadow.card,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     backgroundColor: colors.surface,
     borderRadius: layout.radius,
-    borderWidth: 1,
-    borderColor: colors.border,
     paddingHorizontal: 16,
     paddingVertical: 15,
     marginTop: 10,

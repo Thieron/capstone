@@ -59,37 +59,43 @@ type Props = {
   title: string
   subtitle?: string
   scrolled?: boolean
-  // Renders a back button to the left of the title.
+  // Renders a back control above the title.
   onBack?: () => void
+  // The word beside the chevron. Name the place it returns to where that is
+  // predictable, otherwise the default says only that it goes back.
+  backLabel?: string
   // Right-hand controls. Use HeaderButton so they match.
   actions?: ReactNode
 }
 
-const ScreenHeader = ({ title, subtitle, scrolled, onBack, actions }: Props) => (
+const ScreenHeader = ({ title, subtitle, scrolled, onBack, backLabel, actions }: Props) => (
   <View style={[styles.header, scrolled && styles.headerScrolled]}>
     <View style={styles.inner}>
       {onBack ? (
         <TouchableOpacity
-          style={styles.iconButton}
+          style={styles.back}
           onPress={onBack}
-          hitSlop={8}
+          hitSlop={10}
           accessibilityRole="button"
           accessibilityLabel="Back"
         >
-          <Ionicons name="chevron-back" size={22} color={colors.surface} />
+          <Ionicons name="chevron-back" size={18} color={colors.headerMuted} />
+          <Text style={styles.backText}>{backLabel ?? 'Back'}</Text>
         </TouchableOpacity>
       ) : null}
 
-      <View style={styles.titleWrap}>
-        <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
-          {title}
-        </Text>
-        {subtitle ? (
-          <Text style={styles.subtitle} numberOfLines={1}>{subtitle}</Text>
-        ) : null}
-      </View>
+      <View style={styles.titleRow}>
+        <View style={styles.titleWrap}>
+          <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
+            {title}
+          </Text>
+          {subtitle ? (
+            <Text style={styles.subtitle} numberOfLines={1}>{subtitle}</Text>
+          ) : null}
+        </View>
 
-      {actions}
+        {actions}
+      </View>
     </View>
   </View>
 )
@@ -107,28 +113,35 @@ const styles = StyleSheet.create({
     borderBottomColor: 'transparent',
   },
   headerScrolled: { borderBottomColor: 'rgba(255,255,255,0.16)' },
-  inner: {
-    width: '100%',
-    maxWidth: layout.maxWidth,
+  inner: { width: '100%', maxWidth: layout.maxWidth },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  titleWrap: { flex: 1 },
+  // Chevron and word, no pill behind it. Negative left margin pulls the
+  // chevron's own padding back so the word lines up with the title below it.
+  back: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 2,
+    alignSelf: 'flex-start',
+    marginLeft: -4,
+    marginBottom: 6,
+    paddingVertical: 2,
   },
-  titleWrap: { flex: 1 },
+  backText: { ...font.medium, fontSize: 14, color: colors.headerMuted },
   title: { ...font.bold, fontSize: 28, color: colors.surface, letterSpacing: -0.6 },
-  subtitle: { ...font.medium, fontSize: 13, color: '#9AA3BA', marginTop: 1 },
+  subtitle: { ...font.medium, fontSize: 13, color: colors.headerMuted, marginTop: 1 },
+  // No disc behind the glyph. The circles read as chrome, and on a navy
+  // band a white icon is already the only thing there.
   iconButton: {
     width: 40,
     height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   badge: {
     position: 'absolute',
-    top: 4,
-    right: 4,
+    top: 6,
+    right: 2,
     minWidth: 16,
     height: 16,
     paddingHorizontal: 3,

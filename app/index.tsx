@@ -4,40 +4,27 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { supabase } from '../lib/supabase'
-import Auth from '../components/Auth'
 import { colors, layout } from '../theme/colors'
 import { font } from '../theme/type'
 
-// AI Citation
-// Description: Boilerplate mobile application login screen
-// AI Use: Generated with Claude Code on 2026-09-20, restyled 2026-10-21.
-
-const Login = () => {
+// Landing screen. It only chooses between the two ways in; the forms live on
+// their own routes so neither has to share a card with the other.
+const Landing = () => {
   const router = useRouter()
 
-  //User login boilerplate from Supabase
-  //Description: creating user login state and email state to manage user authentication
-  //Source: https://supabase.com/docs/guides/getting-started/tutorials/with-expo-react-native
-
   useEffect(() => {
-    supabase.auth.getClaims().then(({ data }) => {
-      if (data?.claims) {
-        router.replace('/home')
-      }
+    // Any session is a session. The domain rule belongs to the sign-up form,
+    // not to sessions arriving here, or a Google login would be bounced.
+    void supabase.auth.getSession().then(({ data }) => {
+      if (data.session) router.replace('/home')
     })
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session) {
-        router.replace('/home')
-      }
+      if (session) router.replace('/home')
     })
 
     return () => listener.subscription.unsubscribe()
   }, [router])
-
-  const handleGuestContinue = () => {
-    router.replace({ pathname: '/home', params: { guest: '1' } })
-  }
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -45,7 +32,7 @@ const Login = () => {
         <View style={styles.column}>
           <View style={styles.brand}>
             <View style={styles.mark}>
-              <Ionicons name="location" size={28} color={colors.surface} />
+              <Ionicons name="location" size={30} color={colors.surface} />
             </View>
             <Text style={styles.title}>PinIt</Text>
             <Text style={styles.tagline}>
@@ -53,14 +40,27 @@ const Login = () => {
             </Text>
           </View>
 
-          <View style={styles.card}>
-            <Text style={styles.cardHeading}>Sign in</Text>
-            <Text style={styles.cardSub}>Use your UVA email to get started.</Text>
+          <TouchableOpacity
+            style={styles.primary}
+            onPress={() => router.push('/login')}
+            accessibilityRole="button"
+          >
+            <Text style={styles.primaryText}>Log in</Text>
+          </TouchableOpacity>
 
-            <Auth />
-          </View>
+          <TouchableOpacity
+            style={styles.secondary}
+            onPress={() => router.push('/signup')}
+            accessibilityRole="button"
+          >
+            <Text style={styles.secondaryText}>Sign up</Text>
+          </TouchableOpacity>
 
-          <TouchableOpacity onPress={handleGuestContinue} style={styles.guest}>
+          <TouchableOpacity
+            onPress={() => router.replace({ pathname: '/home', params: { guest: '1' } })}
+            style={styles.guest}
+            accessibilityRole="button"
+          >
             <Text style={styles.guestText}>Browse without signing in</Text>
           </TouchableOpacity>
 
@@ -73,7 +73,7 @@ const Login = () => {
   )
 }
 
-export default Login
+export default Landing
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.ink },
@@ -82,25 +82,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 40,
-    paddingHorizontal: 20,
+    paddingHorizontal: 24,
   },
   column: { width: '100%', maxWidth: 400 },
-  brand: { alignItems: 'center', marginBottom: 30 },
+  brand: { alignItems: 'center', marginBottom: 40 },
   mark: {
-    width: 60,
-    height: 60,
-    borderRadius: 17,
+    width: 64,
+    height: 64,
+    borderRadius: 18,
     backgroundColor: colors.marker,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 18,
   },
-  title: {
-    ...font.bold,
-    fontSize: 42,
-    color: colors.surface,
-    letterSpacing: -1.2,
-  },
+  title: { ...font.bold, fontSize: 42, color: colors.surface, letterSpacing: -1.2 },
   tagline: {
     ...font.regular,
     fontSize: 15,
@@ -110,16 +105,23 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     maxWidth: 290,
   },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: layout.radiusLg,
-    paddingHorizontal: 20,
-    paddingTop: 22,
-    paddingBottom: 20,
+  primary: {
+    backgroundColor: colors.marker,
+    borderRadius: layout.radius,
+    paddingVertical: 16,
+    alignItems: 'center',
   },
-  cardHeading: { ...font.bold, fontSize: 20, color: colors.ink, letterSpacing: -0.4 },
-  cardSub: { ...font.regular, fontSize: 13, color: colors.inkMid, marginTop: 4 },
-  guest: { alignItems: 'center', marginTop: 22 },
+  primaryText: { ...font.semibold, fontSize: 16, color: colors.surface },
+  secondary: {
+    borderRadius: layout.radius,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.28)',
+    paddingVertical: 16,
+    alignItems: 'center',
+    marginTop: 12,
+  },
+  secondaryText: { ...font.semibold, fontSize: 16, color: colors.surface },
+  guest: { alignItems: 'center', marginTop: 24 },
   guestText: {
     ...font.medium,
     fontSize: 14,
@@ -131,7 +133,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#6E7893',
     textAlign: 'center',
-    marginTop: 24,
+    marginTop: 26,
     lineHeight: 18,
   },
 })

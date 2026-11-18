@@ -9,9 +9,10 @@ import { useRouter } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useNotifications } from '../context/NotificationsContext'
 import NavDrawer from '../components/NavDrawer'
+import { SkeletonList } from '../components/Skeleton'
 import ScreenHeader, { HeaderButton, useHeaderScroll } from '../components/ScreenHeader'
 import type { AppNotification } from '../lib/notifications'
-import { colors, layout } from '../theme/colors'
+import { colors, layout, shadow } from '../theme/colors'
 import { font } from '../theme/type'
 
 const Notifications = () => {
@@ -65,7 +66,7 @@ const Notifications = () => {
       >
         <View style={styles.column}>
           {loading && notifications.length === 0 ? (
-            <Text style={styles.statusText}>Loading notifications…</Text>
+            <SkeletonList count={3} />
           ) : null}
 
           {loadError ? (
@@ -137,14 +138,17 @@ const styles = StyleSheet.create({
     marginTop: 40,
   },
   card: {
+    ...shadow.card,
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 10,
     backgroundColor: colors.surface,
     borderRadius: layout.radius,
-    borderWidth: 1,
-    borderColor: colors.border,
     padding: 14,
+    // Transparent so a state style below can colour this edge without
+    // the row changing size when it does.
+    borderWidth: 1,
+    borderColor: 'transparent',
   },
   cardUnread: { backgroundColor: colors.markerSoft, borderColor: colors.marker },
   dot: {

@@ -9,7 +9,7 @@ import {
     View,
     useWindowDimensions,
 } from 'react-native'
-import { colors } from '../theme/colors'
+import { colors, shadow } from '../theme/colors'
 
 type Props = {
     visible: boolean
@@ -82,6 +82,7 @@ const SlideOver = ({ visible, onClose, width: panelWidth, children }: Props) => 
             bottom: 0,
             width: panelWidth,
             backgroundColor: colors.background,
+            ...shadow.raised,
         }
         : styles.panel
 
