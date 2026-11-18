@@ -1,6 +1,13 @@
 import { Image, StyleSheet, Text, View } from 'react-native'
 import type { ReactNode } from 'react'
 import type { Report } from '../context/ReportsContext'
+import {
+  STATE_COLOR,
+  STATE_LABEL,
+  STATE_TINT,
+  stateOf,
+  timeLeft,
+} from '../lib/reportState'
 import { colors, layout } from '../theme/colors'
 import { font } from '../theme/type'
 
@@ -12,57 +19,13 @@ type Props = {
   footer?: ReactNode
 }
 
-type State = 'ready_for_pickup' | 'recovered' | 'expired' | 'urgent' | 'active'
-
-function stateOf(report: Report): State {
-  if (report.status === 'ready_for_pickup') return 'ready_for_pickup'
-  if (report.status === 'resolved') return 'recovered'
-  const msLeft = report.expiresAt.getTime() - Date.now()
-  if (msLeft <= 0) return 'expired'
-  if (msLeft <= 2 * 60 * 60 * 1000) return 'urgent'
-  return 'active'
-}
-
-function timeLeft(expiresAt: Date) {
-  const ms = expiresAt.getTime() - Date.now()
-  if (ms <= 0) return 'Expired'
-  const hours = Math.floor(ms / (1000 * 60 * 60))
-  if (hours >= 1) return `${hours}h left`
-  const minutes = Math.max(1, Math.floor(ms / (1000 * 60)))
-  return `${minutes}m left`
-}
-
-const EDGE: Record<State, string> = {
-  ready_for_pickup: '#276CA3',
-  recovered: colors.recovered,
-  expired: colors.expired,
-  urgent: colors.alert,
-  active: colors.marker,
-}
-
-const LABEL: Record<State, string> = {
-  ready_for_pickup: 'Ready for pickup',
-  recovered: 'Recovered',
-  expired: 'Expired',
-  urgent: 'Ending soon',
-  active: 'Searching',
-}
-
-const PILL_BG: Record<State, string> = {
-  ready_for_pickup: '#E5F0FA',
-  recovered: colors.recoveredSoft,
-  expired: '#E8EAE6',
-  urgent: colors.alertSoft,
-  active: colors.markerSoft,
-}
-
 export default function ReportCard({ report, showStatus, footer }: Props) {
   const state = stateOf(report)
   const dimmed = state === 'recovered' || state === 'expired'
 
   return (
     <View style={styles.card}>
-      <View style={[styles.edge, { backgroundColor: EDGE[state] }]} />
+      <View style={[styles.edge, { backgroundColor: STATE_COLOR[state] }]} />
 
       <View style={styles.inner}>
         <View style={styles.row}>
@@ -86,9 +49,9 @@ export default function ReportCard({ report, showStatus, footer }: Props) {
                 {report.title}
               </Text>
               {showStatus ? (
-                <View style={[styles.pill, { backgroundColor: PILL_BG[state] }]}>
-                  <Text style={[styles.pillText, { color: EDGE[state] }]}>
-                    {LABEL[state]}
+                <View style={[styles.pill, { backgroundColor: STATE_TINT[state] }]}>
+                  <Text style={[styles.pillText, { color: STATE_COLOR[state] }]}>
+                    {STATE_LABEL[state]}
                   </Text>
                 </View>
               ) : null}
