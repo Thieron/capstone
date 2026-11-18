@@ -11,6 +11,7 @@ import { tapSuccess } from '../../lib/haptics'
 import { colors, layout } from '../../theme/colors'
 import { font } from '../../theme/type'
 import NavDrawer from '../../components/NavDrawer'
+import ScreenHeader, { HeaderButton, useHeaderScroll } from '../../components/ScreenHeader'
 
 // Personal reports page. Owners resolve or extend their own reports here.
 const MyReports = () => {
@@ -23,6 +24,7 @@ const MyReports = () => {
   const deletingNow = useRef(false)
   const [pending, setPending] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const { scrolled, scrollProps } = useHeaderScroll()
   const [saveError, setSaveError] = useState<string | null>(null)
 
   const update = async (id: string, extend: boolean | 'reopen') => {
@@ -65,24 +67,14 @@ const MyReports = () => {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <View style={styles.band}>
-        <View style={styles.bandInner}>
-          <View style={styles.bandText}>
-            <Text style={styles.bandTitle}>My reports</Text>
-            <Text style={styles.bandSub}>Manage what you posted</Text>
-          </View>
-          <TouchableOpacity
-            onPress={() => setMenuOpen(true)}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Open menu"
-          >
-            <Ionicons name="menu" size={26} color={colors.surface} />
-          </TouchableOpacity>
-        </View>
-      </View>
+      <ScreenHeader
+        title="My reports"
+        subtitle="Manage what you posted"
+        scrolled={scrolled}
+        actions={<HeaderButton icon="menu" label="Open menu" onPress={() => setMenuOpen(true)} />}
+      />
 
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView {...scrollProps} contentContainerStyle={styles.scroll}>
         <View style={styles.column}>
           {saveError ? (
             <View style={styles.errorCard}>
@@ -90,7 +82,11 @@ const MyReports = () => {
             </View>
           ) : null}
 
-          {loading ? <Text style={styles.statusText}>Loading reports…</Text> : null}
+          {/* Only on a cold load. A refresh with rows already on screen would
+              otherwise flash this above them. */}
+          {loading && reports.length === 0 ? (
+            <Text style={styles.statusText}>Loading reports…</Text>
+          ) : null}
 
           {loadError ? (
             <TouchableOpacity style={styles.errorCard} onPress={() => void refreshReports()}>
@@ -200,23 +196,6 @@ const styles = StyleSheet.create({
   dialogBody: { ...font.regular, color: colors.inkMid, fontSize: 15, lineHeight: 22 },
   dialogActions: { flexDirection: 'row', gap: 12 },
   safeArea: { flex: 1, backgroundColor: colors.ink },
-  band: {
-    backgroundColor: colors.ink,
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 22,
-  },
-  bandInner: {
-    width: '100%',
-    maxWidth: layout.maxWidth,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  bandText: { flex: 1 },
-  bandTitle: { ...font.bold, fontSize: 25, color: colors.surface, letterSpacing: -0.5 },
-  bandSub: { ...font.medium, fontSize: 13, color: '#9AA3BA', marginTop: 2 },
   scroll: {
     alignItems: 'center',
     paddingTop: 18,

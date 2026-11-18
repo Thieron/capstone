@@ -38,6 +38,7 @@ import { colors, layout } from '../../theme/colors'
 import { font } from '../../theme/type'
 import { knownBuildings, suggestBuildings } from '../../lib/hotspots'
 import NavDrawer from '../../components/NavDrawer'
+import ScreenHeader, { HeaderButton, useHeaderScroll } from '../../components/ScreenHeader'
 import { useFriends } from '../../lib/friends'
 
 // AI Citation
@@ -108,13 +109,17 @@ const Segmented = <T extends string>({ options, value, onChange, disabled }: Seg
 type FieldProps = {
   label: string
   optional?: boolean
+  // Persistent guidance. A placeholder disappears the moment someone types,
+  // which is exactly when they still need to know what a good answer is.
+  hint?: string
   error?: string
   style?: StyleProp<ViewStyle>
   children: ReactNode
 }
 
-// Label row (with an "Optional" tag) above one input, plus an inline error.
-const Field = ({ label, optional, error, style, children }: FieldProps) => (
+// Label row (with an "Optional" tag) above one input, then a hint or, once
+// something is wrong, the error in its place.
+const Field = ({ label, optional, hint, error, style, children }: FieldProps) => (
   <View style={[styles.field, style]}>
     <View style={styles.labelRow}>
       <Text style={styles.label}>{label}</Text>
@@ -126,6 +131,8 @@ const Field = ({ label, optional, error, style, children }: FieldProps) => (
         <Ionicons name="alert-circle" size={14} color={colors.alert} />
         <Text style={styles.fieldError}>{error}</Text>
       </View>
+    ) : hint ? (
+      <Text style={styles.fieldHint}>{hint}</Text>
     ) : null}
   </View>
 )
@@ -197,7 +204,7 @@ const ReportScreen = () => {
   const [saving, setSaving] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [attempted, setAttempted] = useState(false)
-  const [scrolled, setScrolled] = useState(false)
+  const { scrolled, scrollProps } = useHeaderScroll()
   const [visibility, setVisibility] = useState<Visibility>('public')
   const {
     friends,
@@ -337,30 +344,13 @@ const ReportScreen = () => {
     }
   }
 
-  // Show a hairline under the header only once content scrolls beneath it.
-  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const next = e.nativeEvent.contentOffset.y > 4
-    if (next !== scrolled) setScrolled(next)
-  }
-
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <View style={[styles.header, scrolled && styles.headerScrolled]}>
-        <View style={styles.headerInner}>
-          <Text style={styles.headerTitle} accessibilityRole="header">
-            Report a lost item
-          </Text>
-          <TouchableOpacity
-            style={styles.iconButton}
-            onPress={() => setMenuOpen(true)}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Open menu"
-          >
-            <Ionicons name="menu" size={22} color={colors.ink} />
-          </TouchableOpacity>
-        </View>
-      </View>
+      <ScreenHeader
+        title="Report a lost item"
+        scrolled={scrolled}
+        actions={<HeaderButton icon="menu" label="Open menu" onPress={() => setMenuOpen(true)} />}
+      />
 
       <ScrollView
         ref={scrollRef}
@@ -368,8 +358,7 @@ const ReportScreen = () => {
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
-        onScroll={onScroll}
-        scrollEventThrottle={16}
+        {...scrollProps}
       >
         <View style={styles.column}>
           {/* 1. Where: map, then a general area OR an exact spot */}
@@ -419,7 +408,10 @@ const ReportScreen = () => {
             />
 
             {locationMode === 'area' ? (
-              <Field label="Describe the area">
+              <Field
+              label="Describe the area"
+              hint="A landmark beats an address. People search on foot."
+            >
                 <Input
                   icon="location-outline"
                   editable={!saving}
@@ -498,7 +490,11 @@ const ReportScreen = () => {
               What did you lose?
             </Text>
 
-            <Field label="Item name" error={titleMissing ? 'Give the item a name' : undefined}>
+            <Field
+              label="Item name"
+              hint="What someone would call it if they picked it up."
+              error={titleMissing ? 'Give the item a name' : undefined}
+            >
               <Input
                 editable={!saving}
                 placeholder="Black AirPods case"
@@ -511,6 +507,7 @@ const ReportScreen = () => {
 
             <Field
               label="Description"
+              hint="Colour, brand, stickers, scratches. Details only the owner would know make it yours."
               error={descriptionMissing ? 'Add a few details so people can recognize it' : undefined}
             >
               <Input
@@ -643,41 +640,10 @@ const ReportScreen = () => {
 export default ReportScreen
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: colors.surface },
+  // Body stays white so the filled inputs keep their contrast against it.
+  // Only the inset above the header is navy.
+  safeArea: { flex: 1, backgroundColor: colors.ink },
 
-  // Header
-  header: {
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'transparent',
-  },
-  headerScrolled: { borderBottomColor: colors.border },
-  headerInner: {
-    width: '100%',
-    maxWidth: layout.maxWidth,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  headerTitle: {
-    ...font.bold,
-    flex: 1,
-    fontSize: 28,
-    color: colors.ink,
-    letterSpacing: -0.6,
-  },
-  iconButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.background,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
 
   // Scroll body
   scroll: { flex: 1, backgroundColor: colors.surface },
@@ -714,6 +680,7 @@ const styles = StyleSheet.create({
   optional: { ...font.regular, fontSize: 13, color: colors.inkSoft },
   fieldErrorRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   fieldError: { ...font.medium, fontSize: 13, color: colors.alert },
+  fieldHint: { ...font.regular, fontSize: 12, color: colors.inkSoft, lineHeight: 17 },
   inputWrap: {
     flexDirection: 'row',
     alignItems: 'center',

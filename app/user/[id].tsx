@@ -9,6 +9,7 @@ import TrustBadge from '../../components/TrustBadge'
 import { trustForUser } from '../../lib/trust'
 import { badgesFor } from '../../lib/badges'
 import BadgeRow from '../../components/BadgeRow'
+import ScreenHeader, { useHeaderScroll } from '../../components/ScreenHeader'
 import { colors, layout } from '../../theme/colors'
 import { font } from '../../theme/type'
 
@@ -18,6 +19,7 @@ const UserProfile = () => {
   const router = useRouter()
   const { id } = useLocalSearchParams<{ id: string }>()
   const { reports, userId } = useReports()
+  const { scrolled, scrollProps } = useHeaderScroll()
 
   const { row, theirReports } = useMemo(() => {
     const ranked = buildLeaderboard(reports)
@@ -32,31 +34,21 @@ const UserProfile = () => {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <View style={styles.band}>
-        <View style={styles.bandInner}>
-          <TouchableOpacity
-            style={styles.backButton}
-            onPress={() => router.back()}
-            hitSlop={12}
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-          >
-            <Ionicons name="chevron-back" size={26} color={colors.surface} />
-          </TouchableOpacity>
-          <View style={styles.bandText}>
-            <Text style={styles.bandTitle} numberOfLines={1}>{name}</Text>
-            <Text style={styles.bandSub}>
-              {row ? `Rank ${row.rank} · Level ${row.level}` : 'Not ranked yet'}
-            </Text>
-            <View style={styles.bandTrust}>
-              <TrustBadge trust={trustForUser(reports, id)} detailed />
-            </View>
-          </View>
-        </View>
-      </View>
+      <ScreenHeader
+        title={name}
+        subtitle={row ? `Rank ${row.rank} · Level ${row.level}` : 'Not ranked yet'}
+        scrolled={scrolled}
+        onBack={() => router.back()}
+      />
 
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView {...scrollProps} contentContainerStyle={styles.scroll}>
         <View style={styles.column}>
+          {/* Trust moved out of the header when the band went, so it reads
+              as content rather than chrome. */}
+          <View style={styles.bandTrust}>
+            <TrustBadge trust={trustForUser(reports, id)} detailed />
+          </View>
+
           {row ? (
             <View style={styles.card}>
               <Text style={styles.cardLabel}>Total XP</Text>
@@ -121,26 +113,8 @@ export default UserProfile
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.ink },
-  band: {
-    backgroundColor: colors.ink,
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 22,
-  },
-  bandInner: {
-    width: '100%',
-    maxWidth: layout.maxWidth,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  bandText: { flex: 1 },
-  bandTrust: { marginTop: 6, alignSelf: 'flex-start' },
+  bandTrust: { marginBottom: 14, alignSelf: 'flex-start' },
   badgeWrap: { marginTop: 14 },
-  backButton: { marginLeft: -6 },
-  bandTitle: { ...font.bold, fontSize: 25, color: colors.surface, letterSpacing: -0.5 },
-  bandSub: { ...font.medium, fontSize: 13, color: '#9AA3BA', marginTop: 2 },
   scroll: {
     alignItems: 'center',
     paddingTop: 18,

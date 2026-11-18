@@ -16,18 +16,21 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import * as ImagePicker from 'expo-image-picker'
 import googleSignin from '../../lib/googleSignin'
 import { supabase } from '../../lib/supabase'
+import { signOut } from '../../lib/auth'
 import { useReports } from '../../context/ReportsContext'
 import { buildLeaderboard, scoreFrom, XP_PER_LEVEL } from '../../lib/xp'
 import TrustBadge from '../../components/TrustBadge'
 import { TRUST_LABEL, nextTier, trustForUser } from '../../lib/trust'
 import { badgesFor } from '../../lib/badges'
 import BadgeRow from '../../components/BadgeRow'
+import { SEARCH_RADIUS_M } from '../../lib/campus'
 import { colors, layout } from '../../theme/colors'
 import { font } from '../../theme/type'
 import { useLocationPoll } from '../../lib/useLocationPoll'
 import { useSearchZoneAlerts } from '../../lib/useSearchZoneAlerts'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import NavDrawer from '../../components/NavDrawer'
+import ScreenHeader, { HeaderButton, useHeaderScroll } from '../../components/ScreenHeader'
 import FriendsSection from '../../components/FriendsSection'
 
 const LOCATION_KEY = 'settings.locationAccess'
@@ -41,9 +44,12 @@ const LOCATION_KEY = 'settings.locationAccess'
 const Profile = () => {
   const router = useRouter()
   const { guest } = useLocalSearchParams<{ guest?: string }>()
-  const isGuest = guest === '1'
-
   const { myReports: reports, reports: allReports, requests, userId } = useReports()
+
+  // The guest param only exists when someone arrives from the sign-in screen.
+  // Reaching Profile from the tab bar or the drawer carries no param, so the
+  // session is the real signal and the param is just an explicit override.
+  const isGuest = guest === '1' || !userId
 
   const [name, setName] = useState(isGuest ? 'Guest' : 'User')
   const [draftName, setDraftName] = useState(isGuest ? 'Guest' : 'User')
@@ -52,6 +58,7 @@ const Profile = () => {
   const [signingOut, setSigningOut] = useState(false)
   // Ranks opens as a slide-over from the XP card instead of its own tab.
   const [menuOpen, setMenuOpen] = useState(false)
+  const { scrolled, scrollProps } = useHeaderScroll()
   const { coords, updatedAt, polling, error: locationError, start, stop } = useLocationPoll()
   useSearchZoneAlerts(coords, updatedAt)
 
@@ -126,17 +133,13 @@ const Profile = () => {
   const handleSignOut = async () => {
     setSigningOut(true)
     try {
-      // Clear the native Google session so the account picker shows next time.
-      // Skipped on web and in Expo Go; ignore errors if the user never used Google.
-      await googleSignin?.GoogleSignin.signOut().catch(() => { })
-
-      const { error } = await supabase.auth.signOut()
-      if (error) {
-        Alert.alert('Sign out failed', error.message)
-        return
-      }
-
+      await signOut()
       router.replace('/')
+    } catch (error) {
+      Alert.alert(
+        'Sign out failed',
+        error instanceof Error ? error.message : 'Please try again.'
+      )
     } finally {
       setSigningOut(false)
     }
@@ -144,81 +147,76 @@ const Profile = () => {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <View style={styles.band}>
-        <View style={styles.bandInner}>
-          <View style={styles.bandTop}>
+      <ScreenHeader
+        title="Profile"
+        scrolled={scrolled}
+        actions={<HeaderButton icon="menu" label="Open menu" onPress={() => setMenuOpen(true)} />}
+      />
+
+      <ScrollView {...scrollProps} contentContainerStyle={styles.scroll}>
+        <View style={styles.column}>
+          {/* The avatar block lived in the navy band. With the band gone
+              it is content, centred at the top of the page. */}
+          <View style={styles.identity}>
             <TouchableOpacity
-              onPress={() => setMenuOpen(true)}
-              hitSlop={8}
+              style={styles.avatarWrap}
+              onPress={pickAvatar}
               accessibilityRole="button"
-              accessibilityLabel="Open menu"
+              accessibilityLabel="Change profile photo"
             >
-              <Ionicons name="menu" size={26} color={colors.surface} />
+              {avatar ? (
+                <Image source={{ uri: avatar }} style={styles.avatar} resizeMode="cover" />
+              ) : (
+                <View style={[styles.avatar, styles.avatarEmpty]}>
+                  <Text style={styles.avatarLetter}>{name.charAt(0).toUpperCase()}</Text>
+                </View>
+              )}
+              {/* A camera pip reads as "tap to change" on touch, where a hover
+                  state cannot exist. It needs no label of its own. */}
+              <View style={styles.cameraPip}>
+                <Ionicons name="camera" size={13} color={colors.surface} />
+              </View>
             </TouchableOpacity>
+
+            {editing ? (
+              <View style={styles.editRow}>
+                <TextInput
+                  style={styles.input}
+                  value={draftName}
+                  onChangeText={setDraftName}
+                  autoFocus
+                  placeholder="Display name"
+                  placeholderTextColor={colors.inkSoft}
+                />
+                <TouchableOpacity style={styles.save} onPress={saveName}>
+                  <Text style={styles.saveText}>Save</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <>
+                {/* The name is its own edit control, so nothing generic competes
+                    with the avatar's pip. */}
+                <TouchableOpacity
+                  style={styles.nameRow}
+                  onPress={() => setEditing(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit display name"
+                >
+                  <Text style={styles.name}>{name}</Text>
+                  <Ionicons name="pencil" size={14} color={colors.inkSoft} />
+                </TouchableOpacity>
+                <Text style={styles.affiliation}>
+                  {isGuest ? 'Browsing as a guest' : 'University of Virginia'}
+                </Text>
+                {!isGuest && userId ? (
+                  <View style={styles.bandTrust}>
+                    <TrustBadge trust={trustForUser(allReports, userId)} detailed />
+                  </View>
+                ) : null}
+              </>
+            )}
           </View>
 
-          <TouchableOpacity
-            style={styles.avatarWrap}
-            onPress={pickAvatar}
-            accessibilityRole="button"
-            accessibilityLabel="Change profile photo"
-          >
-            {avatar ? (
-              <Image source={{ uri: avatar }} style={styles.avatar} resizeMode="cover" />
-            ) : (
-              <View style={[styles.avatar, styles.avatarEmpty]}>
-                <Text style={styles.avatarLetter}>{name.charAt(0).toUpperCase()}</Text>
-              </View>
-            )}
-            {/* A camera pip reads as "tap to change" on touch, where a hover
-                state cannot exist. It needs no label of its own. */}
-            <View style={styles.cameraPip}>
-              <Ionicons name="camera" size={13} color={colors.surface} />
-            </View>
-          </TouchableOpacity>
-
-          {editing ? (
-            <View style={styles.editRow}>
-              <TextInput
-                style={styles.input}
-                value={draftName}
-                onChangeText={setDraftName}
-                autoFocus
-                placeholder="Display name"
-                placeholderTextColor={colors.inkSoft}
-              />
-              <TouchableOpacity style={styles.save} onPress={saveName}>
-                <Text style={styles.saveText}>Save</Text>
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <>
-              {/* The name is its own edit control, so nothing generic competes
-                  with the avatar's pip. */}
-              <TouchableOpacity
-                style={styles.nameRow}
-                onPress={() => setEditing(true)}
-                accessibilityRole="button"
-                accessibilityLabel="Edit display name"
-              >
-                <Text style={styles.name}>{name}</Text>
-                <Ionicons name="pencil" size={14} color="#9AA3BA" />
-              </TouchableOpacity>
-              <Text style={styles.affiliation}>
-                {isGuest ? 'Browsing as a guest' : 'University of Virginia'}
-              </Text>
-              {!isGuest && userId ? (
-                <View style={styles.bandTrust}>
-                  <TrustBadge trust={trustForUser(allReports, userId)} detailed />
-                </View>
-              ) : null}
-            </>
-          )}
-        </View>
-      </View>
-
-      <ScrollView contentContainerStyle={styles.scroll}>
-        <View style={styles.column}>
           <TouchableOpacity
             style={styles.xpCard}
             activeOpacity={0.8}
@@ -298,12 +296,30 @@ const Profile = () => {
 
           <View style={styles.settingsCard}>
             <View style={styles.settingRow}>
-              <Text style={styles.settingLabel}>Push notifications</Text>
+              <View style={styles.settingIcon}>
+                <Ionicons name="notifications-outline" size={17} color={colors.marker} />
+              </View>
+              <View style={styles.settingBody}>
+                <Text style={styles.settingLabel}>Notifications</Text>
+                <Text style={styles.settingHint}>
+                  Join requests and messages show up in your feed.
+                </Text>
+              </View>
               <Text style={styles.settingValue}>On</Text>
             </View>
+
             <View style={styles.divider} />
+
             <View style={styles.settingRow}>
-              <Text style={styles.settingLabel}>Location access</Text>
+              <View style={styles.settingIcon}>
+                <Ionicons name="location-outline" size={17} color={colors.marker} />
+              </View>
+              <View style={styles.settingBody}>
+                <Text style={styles.settingLabel}>Location access</Text>
+                <Text style={styles.settingHint}>
+                  Lets the app alert you when you walk near a search zone.
+                </Text>
+              </View>
               <Switch
                 value={polling}
                 onValueChange={toggleLocation}
@@ -313,28 +329,44 @@ const Profile = () => {
             {locationError ? (
               <Text style={[styles.note, styles.locationError]}>{locationError}</Text>
             ) : null}
+
             <View style={styles.divider} />
+
             <View style={styles.settingRow}>
-              <Text style={styles.settingLabel}>Search radius</Text>
-              <Text style={styles.settingValue}>150m</Text>
-            </View>
-            <View style={styles.divider} />
-            {isGuest ? (
-              <TouchableOpacity style={styles.settingRow} onPress={() => router.replace('/')}>
-                <Text style={styles.settingSignIn}>Sign in</Text>
-              </TouchableOpacity>
-            ) : (
-              <TouchableOpacity
-                style={styles.settingRow}
-                onPress={handleSignOut}
-                disabled={signingOut}
-              >
-                <Text style={[styles.settingSignOut, signingOut && styles.disabled]}>
-                  {signingOut ? 'Signing out…' : 'Sign out'}
+              <View style={styles.settingIcon}>
+                <Ionicons name="resize-outline" size={17} color={colors.marker} />
+              </View>
+              <View style={styles.settingBody}>
+                <Text style={styles.settingLabel}>Search radius</Text>
+                <Text style={styles.settingHint}>
+                  How far a search zone reaches from the pin.
                 </Text>
-              </TouchableOpacity>
-            )}
+              </View>
+              {/* Read from the constant the map actually uses, so this stops
+                  being a number that can quietly go out of date. */}
+              <Text style={styles.settingValue}>{SEARCH_RADIUS_M}m</Text>
+            </View>
           </View>
+
+          {/* Signing out is its own row, not the last line of a settings list,
+              so it is never tapped by accident while scanning. */}
+          {isGuest ? (
+            <TouchableOpacity style={styles.accountRow} onPress={() => router.replace('/')}>
+              <Ionicons name="log-in-outline" size={17} color={colors.marker} />
+              <Text style={styles.settingSignIn}>Sign in</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              style={styles.accountRow}
+              onPress={handleSignOut}
+              disabled={signingOut}
+            >
+              <Ionicons name="log-out-outline" size={17} color={colors.alert} />
+              <Text style={[styles.settingSignOut, signingOut && styles.disabled]}>
+                {signingOut ? 'Signing out…' : 'Sign out'}
+              </Text>
+            </TouchableOpacity>
+          )}
 
           {/* Source / AI Citation
               Temporary GPS test card for the lost-item proximity feature
@@ -353,29 +385,13 @@ const Profile = () => {
 export default Profile
 
 const styles = StyleSheet.create({
-  bandTop: { width: '100%', flexDirection: 'row', justifyContent: 'flex-end' },
+  identity: { width: '100%', alignItems: 'center', marginBottom: 20 },
   safeArea: { flex: 1, backgroundColor: colors.ink },
-  band: {
-    backgroundColor: colors.ink,
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 26,
-  },
-  bandInner: { width: '100%', maxWidth: layout.maxWidth, alignItems: 'center' },
   avatarWrap: { alignItems: 'center' },
-  avatar: { width: 78, height: 78, borderRadius: 39, backgroundColor: '#2A3350' },
+  avatar: { width: 78, height: 78, borderRadius: 39, backgroundColor: colors.markerSoft },
   avatarEmpty: { alignItems: 'center', justifyContent: 'center' },
   avatarLetter: { ...font.bold, fontSize: 30, color: colors.marker },
-  avatarBadge: {
-    backgroundColor: 'rgba(255,255,255,0.12)',
-    borderRadius: 7,
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    marginTop: 10,
-  },
-  avatarBadgeText: { ...font.bold, fontSize: 10, color: '#C7CEE0', letterSpacing: 0.3 },
-  name: { ...font.bold, fontSize: 23, color: colors.surface, letterSpacing: -0.4 },
+  name: { ...font.bold, fontSize: 23, color: colors.ink, letterSpacing: -0.4 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 12 },
   cameraPip: {
     position: 'absolute',
@@ -389,13 +405,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     // Ring in the band colour so the pip reads as separate from the avatar.
     borderWidth: 2,
-    borderColor: colors.ink,
+    borderColor: colors.surface,
   },
   bandTrust: { marginTop: 8 },
-  identityRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 5 },
-  affiliation: { ...font.regular, fontSize: 13, color: '#9AA3BA' },
-  dot: { ...font.regular, fontSize: 13, color: '#6E7893' },
-  editLink: { ...font.semibold, fontSize: 13, color: colors.marker },
+  affiliation: { ...font.regular, fontSize: 13, color: colors.inkSoft },
   editRow: { flexDirection: 'row', gap: 10, marginTop: 14, width: '100%' },
   input: {
     ...font.regular,
@@ -505,11 +518,39 @@ const styles = StyleSheet.create({
   },
   settingRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 12,
     paddingVertical: 14,
   },
-  settingLabel: { ...font.regular, fontSize: 14, color: colors.ink },
+  settingIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: colors.markerSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  settingBody: { flex: 1 },
+  settingHint: {
+    ...font.regular,
+    fontSize: 12,
+    color: colors.inkSoft,
+    marginTop: 2,
+    lineHeight: 16,
+  },
+  accountRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: colors.surface,
+    borderRadius: layout.radius,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 16,
+    paddingVertical: 15,
+    marginTop: 10,
+  },
+  settingLabel: { ...font.semibold, fontSize: 14, color: colors.ink },
   settingValue: { ...font.regular, fontSize: 14, color: colors.inkSoft },
   settingSignOut: { ...font.semibold, fontSize: 14, color: colors.alert },
   settingSignIn: { ...font.semibold, fontSize: 14, color: colors.marker },
