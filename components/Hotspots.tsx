@@ -2,7 +2,7 @@ import { StyleSheet, Text, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import type { Report } from '../context/ReportsContext'
 import { buildHotspots } from '../lib/hotspots'
-import { colors, layout } from '../theme/colors'
+import { colors, layout, shadow } from '../theme/colors'
 import { font } from '../theme/type'
 
 type Props = {
@@ -64,10 +64,9 @@ export default Hotspots
 
 const styles = StyleSheet.create({
   row: {
+    ...shadow.card,
     backgroundColor: colors.surface,
     borderRadius: layout.radius,
-    borderWidth: 1,
-    borderColor: colors.border,
     padding: 13,
     marginBottom: 9,
   },
@@ -87,10 +86,9 @@ const styles = StyleSheet.create({
   meta: { ...font.regular, fontSize: 12, color: colors.inkSoft },
   metaTight: { marginTop: 7 },
   emptyCard: {
+    ...shadow.card,
     backgroundColor: colors.surface,
     borderRadius: layout.radiusLg,
-    borderWidth: 1,
-    borderColor: colors.border,
     paddingVertical: 26,
     paddingHorizontal: 24,
     alignItems: 'center',

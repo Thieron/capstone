@@ -6,7 +6,7 @@
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { POLL_INTERVAL_MS, useLocationPoll } from '../lib/useLocationPoll'
 import { useSearchZoneAlerts } from '../lib/useSearchZoneAlerts'
-import { colors, layout } from '../theme/colors'
+import { colors, layout, shadow } from '../theme/colors'
 import { font } from '../theme/type'
 
 export default function LocationTest() {
@@ -52,10 +52,9 @@ export default function LocationTest() {
 
 const styles = StyleSheet.create({
   card: {
+    ...shadow.card,
     backgroundColor: colors.surface,
     borderRadius: layout.radius,
-    borderWidth: 1,
-    borderColor: colors.border,
     paddingHorizontal: 16,
     paddingBottom: 16,
   },

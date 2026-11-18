@@ -1,12 +1,14 @@
 // Native (iOS / Android) version. Metro picks CampusMap.web.tsx on web instead,
 // so react-native-maps is never bundled for the browser.
-import { useRef } from 'react';
-import { StyleSheet } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { StyleSheet, View } from 'react-native';
 import MapView, { Circle, Marker, Region } from 'react-native-maps';
 import {
     CampusMapProps,
+    MAP_COLORS,
     MAX_ZOOM,
     MIN_ZOOM,
+    MUTED_MAP_STYLE,
     SEARCH_RADIUS_M,
     UVA_BOUNDS,
     UVA_CENTER,
@@ -15,12 +17,28 @@ import {
 
 const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max);
 
+// The same teardrop the web build draws in SVG, built out of two views: a
+// ringed circle with a white tail under it. react-native-maps renders any
+// children in place of its own pin.
+function Pin({ fill }: { fill: string }) {
+    return (
+        <View style={styles.pinWrap}>
+            <View style={[styles.pinHead, { backgroundColor: fill }]}>
+                <View style={styles.pinCore} />
+            </View>
+            <View style={styles.pinTail} />
+        </View>
+    );
+}
+
 export default function CampusMap({
     pins,
     radiusMeters = SEARCH_RADIUS_M,
     onPinPress,
     selected,
     onMapPress,
+    userLocation,
+    recenterKey,
 }: CampusMapProps) {
     const mapRef = useRef<MapView>(null);
 
@@ -41,6 +59,16 @@ export default function CampusMap({
         }
     };
 
+    // Pans when the locate button is pressed. Keyed on a counter so a second
+    // press recentres even though the coordinate has not changed.
+    useEffect(() => {
+        if (!recenterKey || !userLocation) return;
+        mapRef.current?.animateToRegion(
+            { ...userLocation, latitudeDelta: 0.004, longitudeDelta: 0.004 },
+            600,
+        );
+    }, [recenterKey, userLocation]);
+
     return (
         <MapView
             ref={mapRef}
@@ -54,8 +82,11 @@ export default function CampusMap({
                 const coord = e.nativeEvent.coordinate;
                 if (onMapPress && isOnGrounds(coord)) onMapPress(coord);
             }}
+            // Grey land, white roads, no business pins. Android only; Apple
+            // Maps on iOS ignores it and shows a standard map.
+            customMapStyle={MUTED_MAP_STYLE}
             showsPointsOfInterests={false}
-            showsUserLocation={false} // flip on in Sprint 3 with expo-location permissions
+            showsUserLocation={false}
             toolbarEnabled={false}
         >
             {pins.map((pin) => (
@@ -63,8 +94,9 @@ export default function CampusMap({
                     key={`zone-${pin.id}`}
                     center={{ latitude: pin.latitude, longitude: pin.longitude }}
                     radius={radiusMeters}
-                    strokeColor="rgba(59,130,246,0.8)"
-                    fillColor="rgba(59,130,246,0.15)"
+                    strokeColor={MAP_COLORS.zoneStroke}
+                    fillColor={MAP_COLORS.zoneFill}
+                    strokeWidth={1}
                 />
             ))}
             {pins.map((pin) => (
@@ -73,21 +105,96 @@ export default function CampusMap({
                     coordinate={{ latitude: pin.latitude, longitude: pin.longitude }}
                     title={pin.title}
                     description={pin.subtitle}
-                    pinColor="#e11d48"
+                    // The tip of the tail sits on the coordinate, not the
+                    // middle of the circle.
+                    anchor={{ x: 0.5, y: 1 }}
+                    // The pin never changes once drawn, so this stops the map
+                    // re-rasterising every marker on each frame.
+                    tracksViewChanges={false}
                     onCalloutPress={() => onPinPress?.(pin)}
-                />
+                >
+                    <Pin fill={MAP_COLORS.marker} />
+                </Marker>
             ))}
+
+            {/* Navy rather than orange: this is the pin you are placing, not
+                one of the reports already on the map. */}
             {selected ? (
                 <>
                     <Circle
                         center={selected}
                         radius={radiusMeters}
-                        strokeColor="rgba(59,130,246,0.8)"
-                        fillColor="rgba(59,130,246,0.15)"
+                        strokeColor={MAP_COLORS.ink}
+                        fillColor="rgba(35, 45, 75, 0.08)"
+                        strokeWidth={1}
                     />
-                    <Marker coordinate={selected} pinColor="#2563eb" title="Lost here" />
+                    <Marker
+                        coordinate={selected}
+                        title="Lost here"
+                        anchor={{ x: 0.5, y: 1 }}
+                        tracksViewChanges={false}
+                    >
+                        <Pin fill={MAP_COLORS.ink} />
+                    </Marker>
                 </>
+            ) : null}
+
+            {/* Plain dot with a halo, the way every map marks you rather than
+                a place. Deliberately not a teardrop. */}
+            {userLocation ? (
+                <Marker
+                    coordinate={userLocation}
+                    anchor={{ x: 0.5, y: 0.5 }}
+                    tracksViewChanges={false}
+                >
+                    <View style={styles.meHalo}>
+                        <View style={styles.meDot} />
+                    </View>
+                </Marker>
             ) : null}
         </MapView>
     );
 }
+
+const styles = StyleSheet.create({
+    pinWrap: { alignItems: 'center' },
+    pinHead: {
+        width: 26,
+        height: 26,
+        borderRadius: 13,
+        borderWidth: 2.5,
+        borderColor: MAP_COLORS.white,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    pinCore: { width: 9, height: 9, borderRadius: 5, backgroundColor: MAP_COLORS.white },
+    // Zero width and height with coloured borders is how you draw a triangle
+    // in React Native; there is no shape primitive.
+    pinTail: {
+        width: 0,
+        height: 0,
+        borderLeftWidth: 5,
+        borderRightWidth: 5,
+        borderTopWidth: 8,
+        borderLeftColor: 'transparent',
+        borderRightColor: 'transparent',
+        borderTopColor: MAP_COLORS.white,
+        marginTop: -3,
+    },
+    meHalo: {
+        width: 32,
+        height: 32,
+        borderRadius: 16,
+        backgroundColor: 'rgba(35, 45, 75, 0.12)',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    meDot: {
+        width: 13,
+        height: 13,
+        borderRadius: 7,
+        backgroundColor: MAP_COLORS.ink,
+        borderWidth: 2.5,
+        borderColor: MAP_COLORS.white,
+    },
+});

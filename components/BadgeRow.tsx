@@ -1,7 +1,7 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import type { Badge } from '../lib/badges'
-import { colors, layout } from '../theme/colors'
+import { colors, layout, shadow } from '../theme/colors'
 import { font } from '../theme/type'
 
 type Props = {
@@ -43,13 +43,12 @@ export default BadgeRow
 const styles = StyleSheet.create({
   row: { gap: 8, paddingVertical: 2 },
   chip: {
+    ...shadow.card,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     backgroundColor: colors.surface,
     borderRadius: layout.radius,
-    borderWidth: 1,
-    borderColor: colors.border,
     paddingHorizontal: 12,
     paddingVertical: 9,
   },

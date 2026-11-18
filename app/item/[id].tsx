@@ -1,18 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import NotifyReturn from '../../components/NotifyReturn'
 import { reportError } from '../../lib/reports'
-import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useReports } from '../../context/ReportsContext'
+import { useFavorites } from '../../context/FavoritesContext'
 import { useToast } from '../../context/ToastContext'
 import { notifyUser } from '../../lib/notifications'
 import { supabase } from '../../lib/supabase'
 import TrustBadge from '../../components/TrustBadge'
+import ReportActions from '../../components/ReportActions'
+import Photo from '../../components/Photo'
 import { trustForUser } from '../../lib/trust'
+import { tapLight, tapSuccess } from '../../lib/haptics'
 import ScreenHeader, { HeaderButton, useHeaderScroll } from '../../components/ScreenHeader'
-import { colors, layout } from '../../theme/colors'
+import { colors, layout, shadow } from '../../theme/colors'
 import { font } from '../../theme/type'
 import { STATE_COLOR, STATE_LABEL, STATE_TINT, stateOf, timeLeft } from '../../lib/reportState'
 
@@ -41,6 +45,7 @@ const ItemDetail = () => {
     refreshReports,
   } = useReports()
   const { showToast } = useToast()
+  const { isFavorite, toggleFavorite } = useFavorites()
   // Source / AI Citation
   // Looks up the signed-in user's name to use as the join requester
   // AI Use: Generated with Claude on 2026-10-25
@@ -63,6 +68,18 @@ const ItemDetail = () => {
   const mine = requests.find((q) => q.requesterId === userId)
   const [busy, setBusy] = useState(false)
   const { scrolled, scrollProps } = useHeaderScroll()
+  const [refreshing, setRefreshing] = useState(false)
+
+  // Every other scrollable screen pulls to refresh, so this one does too.
+  // A gesture that works in four places and not in the fifth reads as broken.
+  const onPullRefresh = async () => {
+    setRefreshing(true)
+    try {
+      await Promise.all([refreshReports(), refreshRequests()])
+    } finally {
+      setRefreshing(false)
+    }
+  }
   const [actionError, setActionError] = useState<string | null>(null)
   const acting = useRef(false)
   const message = (requestId: string) => router.push(`/chat/${requestId}`)
@@ -159,17 +176,44 @@ const ItemDetail = () => {
           says what kind of page this is, the way the kit does. */}
       <ScreenHeader title="Lost item" scrolled={scrolled} onBack={goBack} />
 
-      <ScrollView {...scrollProps} contentContainerStyle={styles.scroll}>
+      <ScrollView
+        {...scrollProps}
+        contentContainerStyle={styles.scroll}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void onPullRefresh()}
+            tintColor={colors.marker}
+          />
+        }
+      >
         <View style={styles.column}>
           <View style={styles.heroWrap}>
             {report.imageUri ? (
-              <Image source={{ uri: report.imageUri }} style={styles.hero} resizeMode="cover" />
+              <Photo uri={report.imageUri} style={styles.hero} />
             ) : (
               <View style={[styles.hero, styles.heroEmpty]}>
                 <Ionicons name="image-outline" size={28} color={colors.inkSoft} />
                 <Text style={styles.heroEmptyText}>No photo</Text>
               </View>
             )}
+            {/* Same heart as the feed tile, same corner, so saving works the
+                same whether you are scanning the grid or reading the item. */}
+            <TouchableOpacity
+              style={styles.heart}
+              onPress={() => { toggleFavorite(report.id); isFavorite(report.id) ? tapLight() : tapSuccess() }}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isFavorite(report.id) }}
+              accessibilityLabel={isFavorite(report.id) ? 'Remove from favorites' : 'Save to favorites'}
+            >
+              <Ionicons
+                name={isFavorite(report.id) ? 'heart' : 'heart-outline'}
+                size={20}
+                color={isFavorite(report.id) ? colors.alert : colors.ink}
+              />
+            </TouchableOpacity>
+
             {/* Status rides on the photo the way the kit does it, so it is read
                 before the title instead of being buried in a table. */}
             <View style={[styles.statusChip, { backgroundColor: STATE_TINT[state] }]}>
@@ -245,7 +289,32 @@ const ItemDetail = () => {
             </View>
           ) : null}
 
-          <Text style={styles.postedBy}>Posted by {report.ownerName}</Text>
+          {/* Tap through to the poster, the same way a name on Ranks does.
+              There is no avatar upload yet, so the initial stands in, which
+              is what the drawer and the chat header already do. */}
+          <TouchableOpacity
+            style={styles.poster}
+            onPress={() => router.push(`/user/${report.ownerId}`)}
+            accessibilityRole="button"
+            accessibilityLabel={`View ${report.ownerName}'s profile`}
+          >
+            <View style={styles.posterAvatar}>
+              <Text style={styles.posterLetter}>
+                {report.ownerName.charAt(0).toUpperCase() || '?'}
+              </Text>
+            </View>
+            <View style={styles.posterBody}>
+              <Text style={styles.posterLabel}>Posted by</Text>
+              <Text style={styles.posterName} numberOfLines={1}>{report.ownerName}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={colors.inkSoft} />
+          </TouchableOpacity>
+
+          <ReportActions
+            reportId={report.id}
+            title={report.title}
+            description={report.description}
+          />
 
           {actionError ? <Text accessibilityRole="alert" style={styles.error}>{actionError}</Text> : null}
           {requestsError ? (
@@ -257,7 +326,7 @@ const ItemDetail = () => {
 
           {!isOwner && !userId ? (
             <TouchableOpacity style={styles.joinButton} onPress={() => router.push('/')}>
-              <Text style={styles.joinButtonText}>Sign in to join this search</Text>
+              <Text style={styles.joinButtonText}>Log in to join this search</Text>
             </TouchableOpacity>
           ) : null}
 
@@ -377,12 +446,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    borderWidth: 1,
-    borderColor: colors.border,
   },
   heroEmptyText: { ...font.medium, color: colors.inkSoft, fontSize: 13 },
   title: { ...font.bold, fontSize: 26, color: colors.ink, marginTop: 14, letterSpacing: -0.6 },
   heroWrap: { position: 'relative' },
+  heart: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   statusChip: {
     position: 'absolute',
     left: 10,
@@ -417,7 +495,28 @@ const styles = StyleSheet.create({
   },
   infoLabel: { ...font.semibold, fontSize: 11, color: colors.inkMid, letterSpacing: 0.6 },
   infoValue: { ...font.semibold, fontSize: 13, color: colors.ink, flexShrink: 1, textAlign: 'right' },
-  postedBy: { ...font.regular, fontSize: 13, color: colors.inkSoft, marginTop: 16 },
+  poster: {
+    ...shadow.card,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: colors.surface,
+    borderRadius: layout.radius,
+    padding: 12,
+    marginTop: 18,
+  },
+  posterAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.markerSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  posterLetter: { ...font.bold, fontSize: 17, color: colors.marker },
+  posterBody: { flex: 1 },
+  posterLabel: { ...font.medium, fontSize: 11, color: colors.inkSoft, letterSpacing: 0.4 },
+  posterName: { ...font.semibold, fontSize: 15, color: colors.ink, marginTop: 1 },
   description: { ...font.regular, fontSize: 15, color: colors.inkMid, marginTop: 8, lineHeight: 22 },
   joinButton: {
     backgroundColor: colors.marker,
@@ -445,10 +544,9 @@ const styles = StyleSheet.create({
   sectionNote: { ...font.regular, fontSize: 13, color: colors.inkSoft, marginTop: 4, marginBottom: 12 },
   empty: { ...font.regular, fontSize: 14, color: colors.inkMid },
   requestCard: {
+    ...shadow.card,
     backgroundColor: colors.surface,
     borderRadius: layout.radius,
-    borderWidth: 1,
-    borderColor: colors.border,
     padding: 14,
     marginBottom: 9,
   },

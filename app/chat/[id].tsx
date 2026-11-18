@@ -47,7 +47,7 @@ function Conversation({ requestId, userId }: { requestId: string; userId: string
       if (syncing) { syncAgain = true; return }
       syncing = true
       try {
-        if (!userId) throw new Error('Sign in to open this conversation.')
+        if (!userId) throw new Error('Log in to open this conversation.')
         const { data: people, error: partnerError } = await supabase.rpc('chat_partner', { search_request_id: requestId })
         if (partnerError) throw partnerError
         if (!people?.[0]) {

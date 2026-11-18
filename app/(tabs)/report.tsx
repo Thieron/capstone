@@ -25,7 +25,7 @@ import {
   type ViewStyle,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { useFocusEffect, useRouter } from 'expo-router'
+import { useFocusEffect, useRouter, useScrollToTop } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import * as ImagePicker from 'expo-image-picker'
 import CampusMap from '../../components/CampusMap'
@@ -33,7 +33,7 @@ import { useReports } from '../../context/ReportsContext'
 import type { Coordinate } from '../../lib/campus'
 import { reportError } from '../../lib/reports'
 import { useToast } from '../../context/ToastContext'
-import { tapSuccess, tapWarning } from '../../lib/haptics'
+import { tapLight, tapSuccess, tapWarning } from '../../lib/haptics'
 import { colors, layout } from '../../theme/colors'
 import { font } from '../../theme/type'
 import { knownBuildings, suggestBuildings } from '../../lib/hotspots'
@@ -188,6 +188,8 @@ const ReportScreen = () => {
   // ComponentRef reads the ref type off ScrollView's props, so this works whether
   // the installed React Native types ScrollView as a class or a function component.
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
+  // Reuses the ref the form already keeps for jumping to an invalid field.
+  useScrollToTop(scrollRef)
   // Y offset of the "What did you lose?" section, so validation can scroll to it.
   const detailsY = useRef(0)
 
@@ -251,19 +253,40 @@ const ReportScreen = () => {
 
   // Image selection follows the Expo SDK 57 ImagePicker API
   // Source: https://docs.expo.dev/versions/v57.0.0/sdk/imagepicker/
-  const pickImage = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      quality: 0.7,
-      base64: true,
-    })
+  const options = (): ImagePicker.ImagePickerOptions => ({
+    mediaTypes: ['images'],
+    allowsEditing: true,
+    quality: 0.7,
+    base64: true,
+  })
 
-    if (!result.canceled) {
-      setImageUri(result.assets[0].uri)
-      setImageBase64(result.assets[0].base64 ?? null)
-      setError('')
+  const keep = (result: ImagePicker.ImagePickerResult) => {
+    if (result.canceled) return
+    setImageUri(result.assets[0].uri)
+    setImageBase64(result.assets[0].base64 ?? null)
+    setError('')
+  }
+
+  const pickImage = async () => {
+    keep(await ImagePicker.launchImageLibraryAsync(options()))
+  }
+
+  // Most lost items are photographed on the spot, so the camera matters more
+  // than the library here. Its permission is separate from the library's and
+  // is only asked for the first time this is pressed.
+  const takePhoto = async () => {
+    const { granted, canAskAgain } = await ImagePicker.requestCameraPermissionsAsync()
+    if (!granted) {
+      tapWarning()
+      showToast(
+        canAskAgain
+          ? 'Camera access is needed to take a photo'
+          : 'Turn on camera access for PinIt in Settings'
+      )
+      return
     }
+    tapLight()
+    keep(await ImagePicker.launchCameraAsync(options()))
   }
 
   const removePhoto = () => {
@@ -358,6 +381,7 @@ const ReportScreen = () => {
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
+        keyboardDismissMode="on-drag"
         {...scrollProps}
       >
         <View style={styles.column}>
@@ -376,7 +400,7 @@ const ReportScreen = () => {
 
             <View style={styles.mapCard} pointerEvents={saving ? 'none' : 'auto'}>
               <View style={styles.map}>
-                <CampusMap pins={[]} selected={pin} onMapPress={setPin} />
+                <CampusMap pins={[]} selected={pin} onMapPress={(coord) => { tapLight(); setPin(coord) }} />
               </View>
               <View style={styles.mapFooter}>
                 <Ionicons
@@ -527,9 +551,9 @@ const ReportScreen = () => {
                   <TouchableOpacity
                     style={styles.photoTile}
                     disabled={saving}
-                    onPress={pickImage}
+                    onPress={() => void takePhoto()}
                     accessibilityRole="button"
-                    accessibilityLabel={imageUri ? 'Change photo' : 'Add a photo'}
+                    accessibilityLabel={imageUri ? 'Replace with a new photo' : 'Take a photo'}
                   >
                     {imageUri ? (
                       <Image source={{ uri: imageUri }} style={styles.photoImage} resizeMode="cover" />
@@ -550,18 +574,31 @@ const ReportScreen = () => {
                     </TouchableOpacity>
                   ) : null}
                 </View>
-                <TouchableOpacity
-                  style={styles.photoText}
-                  disabled={saving}
-                  onPress={pickImage}
-                  accessibilityElementsHidden
-                  importantForAccessibility="no-hide-descendants"
-                >
-                  <Text style={styles.photoTitle}>{imageUri ? 'Change photo' : 'Add a photo'}</Text>
-                  <Text style={styles.photoSub}>
-                    {imageUri ? 'Looks good. Tap the × to remove it.' : 'Helps people recognize it'}
-                  </Text>
-                </TouchableOpacity>
+                {/* Two routes, not one. Tapping a vague "Add a photo" used to
+                    open the library, which is the wrong default for something
+                    you are standing in front of. */}
+                <View style={styles.photoText}>
+                  <TouchableOpacity
+                    style={styles.photoChoice}
+                    disabled={saving}
+                    onPress={() => void takePhoto()}
+                    accessibilityRole="button"
+                    accessibilityLabel="Take a photo"
+                  >
+                    <Ionicons name="camera" size={17} color={colors.marker} />
+                    <Text style={styles.photoChoiceText}>Take photo</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.photoChoice}
+                    disabled={saving}
+                    onPress={() => { tapLight(); void pickImage() }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Choose a photo from your library"
+                  >
+                    <Ionicons name="images-outline" size={17} color={colors.marker} />
+                    <Text style={styles.photoChoiceText}>Upload</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
             </Field>
           </View>
@@ -708,12 +745,16 @@ const styles = StyleSheet.create({
   inputMultiline: { minHeight: 96, paddingVertical: 0, textAlignVertical: 'top' },
 
   // Map
+  // No shadow on this one. shadow.card carries an elevation, and an elevated
+  // view that clips its children stops touches reaching the native map
+  // underneath, which killed dragging and dropping a pin. A hairline gives
+  // the card its edge back and cannot interfere with the map's gestures.
   mapCard: {
     borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
     overflow: 'hidden',
     backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   map: { height: 240 },
   mapFooter: {
@@ -797,7 +838,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  photoText: { flex: 1, gap: 2 },
+  photoText: { flex: 1, gap: 8 },
+  photoChoice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: colors.markerSoft,
+    borderRadius: 9,
+    paddingVertical: 11,
+    paddingHorizontal: 13,
+  },
+  photoChoiceText: { ...font.semibold, fontSize: 14, color: colors.marker },
   photoTitle: { ...font.semibold, fontSize: 15, color: colors.ink },
   photoSub: { ...font.regular, fontSize: 13, color: colors.inkMid },
 

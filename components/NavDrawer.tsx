@@ -7,7 +7,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { usePathname, useRouter } from 'expo-router'
 import SlideOver from './SlideOver'
@@ -16,6 +16,7 @@ import { supabase } from '../lib/supabase'
 import { useNotifications } from '../context/NotificationsContext'
 import { colors, layout } from '../theme/colors'
 import { font } from '../theme/type'
+import { tapLight } from '../lib/haptics'
 
 type Props = {
   visible: boolean
@@ -31,6 +32,7 @@ type Link = {
 // Every destination, labelled. The bottom tabs carry the same routes as icons
 // only, so this is where the names live.
 const LINKS: Link[] = [
+  { href: '/favorites', label: 'Favorites', icon: 'heart' },
   { href: '/home', label: 'Feed', icon: 'list' },
   { href: '/map', label: 'Map', icon: 'map' },
   { href: '/report', label: 'Report an item', icon: 'add-circle' },
@@ -39,14 +41,16 @@ const LINKS: Link[] = [
   { href: '/profile', label: 'Profile', icon: 'person' },
 ]
 
-// Signed out, Profile is not where you want to land, so that row becomes the
-// way back in and the footer drops away rather than offering it twice.
-const SIGN_IN: Link = { href: '/', label: 'Sign in', icon: 'log-in-outline' }
-
 const NavDrawer = ({ visible, onClose }: Props) => {
   const router = useRouter()
   const pathname = usePathname()
   const { width } = useWindowDimensions()
+  // Read from the provider at the root rather than from a SafeAreaView in
+  // here. This drawer lives inside a Modal, and a SafeAreaView inside a Modal
+  // measures that modal's own window, which reports zero on the first frame
+  // and the real inset on the next. That one frame is the jump: the avatar
+  // started under the status bar and then dropped into place.
+  const insets = useSafeAreaInsets()
   // Three quarters of the screen, capped so it stops short of a full page on
   // a tablet or a wide web window.
   const panelWidth = Math.min(Math.round(width * 0.76), 340)
@@ -56,7 +60,7 @@ const NavDrawer = ({ visible, onClose }: Props) => {
   const [signingOut, setSigningOut] = useState(false)
 
   // Same auth subscription the other screens use. null means signed out, which
-  // is what swaps the footer from Sign out to Sign in.
+  // is what swaps the footer from Log out to Log in.
   useEffect(() => {
     let active = true
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -75,6 +79,7 @@ const NavDrawer = ({ visible, onClose }: Props) => {
   const notificationsActive = pathname === '/notifications'
 
   const go = (href: string) => {
+    tapLight()
     onClose()
     if (pathname !== href) router.push(href)
   }
@@ -87,7 +92,7 @@ const NavDrawer = ({ visible, onClose }: Props) => {
       router.replace('/')
     } catch (error) {
       Alert.alert(
-        'Sign out failed',
+        'Log out failed',
         error instanceof Error ? error.message : 'Please try again.'
       )
     } finally {
@@ -97,11 +102,11 @@ const NavDrawer = ({ visible, onClose }: Props) => {
 
   return (
     <SlideOver visible={visible} onClose={onClose} width={panelWidth}>
-      <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <View style={styles.safeArea}>
         {/* The kit opens its drawer with a warm block carrying who you are.
             Orange tint rather than navy, so it reads as a different surface
             from the headers behind it. */}
-        <View style={styles.identity}>
+        <View style={[styles.identity, { paddingTop: insets.top + 16 }]}>
           <View style={styles.identityTop}>
             <View style={styles.avatar}>
               <Text style={styles.avatarLetter}>
@@ -132,7 +137,7 @@ const NavDrawer = ({ visible, onClose }: Props) => {
             }
           >
             <Ionicons
-              name="notifications-outline"
+              name="notifications"
               size={20}
               color={notificationsActive ? colors.marker : colors.inkMid}
             />
@@ -153,7 +158,7 @@ const NavDrawer = ({ visible, onClose }: Props) => {
             ) : null}
           </TouchableOpacity>
 
-          {(name ? LINKS : [...LINKS.slice(0, -1), SIGN_IN]).map((link) => {
+          {LINKS.map((link) => {
             const active = pathname === link.href
             return (
               <TouchableOpacity
@@ -179,22 +184,34 @@ const NavDrawer = ({ visible, onClose }: Props) => {
 
         {/* Pinned to the bottom, away from the destinations, so it is never
             hit while scanning the list. */}
-        {name ? (
-          <View style={styles.footer}>
+        <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
+          {name ? (
             <TouchableOpacity
               style={styles.account}
               onPress={handleSignOut}
               disabled={signingOut}
               accessibilityRole="button"
             >
-              <Ionicons name="log-out-outline" size={18} color={colors.alert} />
+              <Ionicons name="log-out-outline" size={19} color={colors.alert} />
               <Text style={[styles.signOutText, signingOut && styles.disabled]}>
-                {signingOut ? 'Signing out…' : 'Sign out'}
+                {signingOut ? 'Logging out…' : 'Log out'}
               </Text>
             </TouchableOpacity>
-          </View>
-        ) : null}
-      </SafeAreaView>
+          ) : (
+            <TouchableOpacity
+              style={styles.account}
+              onPress={() => {
+                onClose()
+                router.replace('/')
+              }}
+              accessibilityRole="button"
+            >
+              <Ionicons name="log-in-outline" size={19} color={colors.marker} />
+              <Text style={styles.signInText}>Log in</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      </View>
     </SlideOver>
   )
 }
@@ -205,9 +222,9 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.markerSoft },
   identity: {
     backgroundColor: colors.markerSoft,
-    paddingHorizontal: 18,
-    paddingTop: 6,
-    paddingBottom: 20,
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 30,
   },
   identityTop: {
     flexDirection: 'row',
@@ -215,22 +232,22 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   avatar: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    width: 76,
+    height: 76,
+    borderRadius: 38,
     backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarLetter: { ...font.bold, fontSize: 22, color: colors.marker },
-  name: { ...font.bold, fontSize: 18, color: colors.ink, marginTop: 14, letterSpacing: -0.3 },
-  affiliation: { ...font.regular, fontSize: 13, color: colors.inkMid, marginTop: 2 },
+  avatarLetter: { ...font.bold, fontSize: 30, color: colors.marker },
+  name: { ...font.bold, fontSize: 22, color: colors.ink, marginTop: 18, letterSpacing: -0.4 },
+  affiliation: { ...font.regular, fontSize: 14, color: colors.inkMid, marginTop: 3 },
   // Plain rows, no card chrome. The kit lists destinations as text, which
   // reads as navigation rather than as a stack of buttons.
   body: {
     flex: 1,
     backgroundColor: colors.surface,
-    paddingTop: 12,
+    paddingTop: 16,
     paddingHorizontal: 10,
   },
   row: {
@@ -238,7 +255,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 14,
     paddingHorizontal: 10,
-    paddingVertical: 14,
+    paddingVertical: 16,
     borderRadius: layout.radius,
   },
   rowText: { ...font.semibold, fontSize: 15, color: colors.ink, flex: 1 },
@@ -263,5 +280,6 @@ const styles = StyleSheet.create({
   },
   account: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   signOutText: { ...font.semibold, fontSize: 15, color: colors.alert },
+  signInText: { ...font.semibold, fontSize: 15, color: colors.marker },
   disabled: { opacity: 0.5 },
 })

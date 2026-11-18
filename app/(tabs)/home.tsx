@@ -1,18 +1,22 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
+import type { ComponentRef } from 'react'
 import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { useFocusEffect, useRouter } from 'expo-router'
+import { useFocusEffect, useRouter, useScrollToTop } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useReports } from '../../context/ReportsContext'
 import type { Report } from '../../context/ReportsContext'
 import { useNotifications } from '../../context/NotificationsContext'
+import { useToast } from '../../context/ToastContext'
 import ReportTile from '../../components/ReportTile'
 import Hotspots from '../../components/Hotspots'
+import { SkeletonGrid } from '../../components/Skeleton'
 import NavDrawer from '../../components/NavDrawer'
 import ScreenHeader, { HeaderButton, useHeaderScroll } from '../../components/ScreenHeader'
 import { buildHotspots } from '../../lib/hotspots'
-import { colors, layout } from '../../theme/colors'
+import { colors, layout, shadow } from '../../theme/colors'
 import { font } from '../../theme/type'
+import { tapLight } from '../../lib/haptics'
 
 type Filter = 'all' | 'active' | 'ready' | 'recovered'
 
@@ -48,6 +52,12 @@ const Feed = () => {
   const [menuOpen, setMenuOpen] = useState(false)
   const [filter, setFilter] = useState<Filter>('all')
   const { scrolled, scrollProps } = useHeaderScroll()
+  const { showToast } = useToast()
+  // Tapping the tab you are already on scrolls back to the top, the way it
+  // does in every other phone app. expo-router re-exports the hook, so this
+  // needs no navigation dependency of its own.
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
+  useScrollToTop(scrollRef)
 
   const onRefresh = async () => {
     setRefreshing(true)
@@ -65,11 +75,19 @@ const Feed = () => {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScreenHeader
-        title="Active searches"
+        title="Items"
         subtitle={`${visible.length} on Grounds · University of Virginia`}
         scrolled={scrolled}
         actions={
           <>
+            {/* Placeholder. The map screen already filters reports by title,
+                location and building, so wiring this to the same logic is
+                small, but it is a dead button until then. */}
+            <HeaderButton
+              icon="search"
+              label="Search"
+              onPress={() => { tapLight(); showToast('Search is coming soon') }}
+            />
             <HeaderButton
               icon="notifications-outline"
               label="Notifications"
@@ -82,6 +100,7 @@ const Feed = () => {
       />
 
       <ScrollView
+        ref={scrollRef}
         {...scrollProps}
         contentContainerStyle={styles.scroll}
         refreshControl={
@@ -89,11 +108,9 @@ const Feed = () => {
         }
       >
         <View style={styles.column}>
-          {/* Only on a cold load. A refresh with rows already on screen would
-              otherwise flash this above them. */}
-          {loading && visible.length === 0 ? (
-            <Text style={styles.statusText}>Loading reports…</Text>
-          ) : null}
+          {/* Only on a cold load. A refresh with rows already on screen keeps
+              showing them rather than replacing them with grey. */}
+          {loading && visible.length === 0 ? <SkeletonGrid count={4} /> : null}
 
           {loadError ? (
             <TouchableOpacity style={styles.errorCard} onPress={() => void refreshReports()}>
@@ -143,7 +160,7 @@ const Feed = () => {
                   <TouchableOpacity
                     key={option.key}
                     style={[styles.tab, active && styles.tabActive]}
-                    onPress={() => setFilter(option.key)}
+                    onPress={() => { tapLight(); setFilter(option.key) }}
                     accessibilityRole="button"
                     accessibilityState={{ selected: active }}
                   >
@@ -215,7 +232,6 @@ const styles = StyleSheet.create({
   // stays left aligned instead of stretching.
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
   gridItem: { width: '48.5%', marginBottom: 12 },
-  statusText: { ...font.regular, fontSize: 14, color: colors.inkMid },
   errorCard: {
     backgroundColor: colors.alertSoft,
     borderRadius: layout.radius,
@@ -223,10 +239,9 @@ const styles = StyleSheet.create({
   },
   errorText: { ...font.semibold, fontSize: 14, color: colors.alert },
   emptyCard: {
+    ...shadow.card,
     backgroundColor: colors.surface,
     borderRadius: layout.radiusLg,
-    borderWidth: 1,
-    borderColor: colors.border,
     paddingVertical: 40,
     paddingHorizontal: 28,
     alignItems: 'center',
@@ -249,13 +264,12 @@ const styles = StyleSheet.create({
   },
   emptyButtonText: { ...font.semibold, fontSize: 15, color: colors.surface },
   spotsHeader: {
+    ...shadow.card,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     backgroundColor: colors.surface,
     borderRadius: layout.radius,
-    borderWidth: 1,
-    borderColor: colors.border,
     paddingHorizontal: 13,
     paddingVertical: 11,
     marginBottom: 12,

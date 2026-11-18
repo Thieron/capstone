@@ -14,7 +14,7 @@ import { useRouter } from 'expo-router'
 import { supabase } from '../lib/supabase'
 import { useReports } from '../context/ReportsContext'
 import { buildLeaderboard, displayNameFor, XP_PER_LEVEL } from '../lib/xp'
-import { colors, layout } from '../theme/colors'
+import { colors, layout, shadow } from '../theme/colors'
 import { font } from '../theme/type'
 import NavDrawer from '../components/NavDrawer'
 import ScreenHeader, { HeaderButton, useHeaderScroll } from '../components/ScreenHeader'
@@ -230,10 +230,9 @@ const styles = StyleSheet.create({
   },
   column: { width: '100%', maxWidth: layout.maxWidth },
   myCard: {
+    ...shadow.card,
     backgroundColor: colors.surface,
     borderRadius: layout.radiusLg,
-    borderWidth: 1,
-    borderColor: colors.border,
     padding: 20,
   },
   myTop: {
@@ -268,10 +267,9 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   emptyCard: {
+    ...shadow.card,
     backgroundColor: colors.surface,
     borderRadius: layout.radiusLg,
-    borderWidth: 1,
-    borderColor: colors.border,
     paddingVertical: 32,
     paddingHorizontal: 24,
     alignItems: 'center',
@@ -296,15 +294,18 @@ const styles = StyleSheet.create({
   },
   retryText: { ...font.semibold, fontSize: 13, color: colors.ink },
   row: {
+    ...shadow.card,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.surface,
     borderRadius: layout.radius,
-    borderWidth: 1,
-    borderColor: colors.border,
     padding: 13,
     marginBottom: 9,
     gap: 12,
+    // Transparent so a state style below can colour this edge without
+    // the row changing size when it does.
+    borderWidth: 1,
+    borderColor: 'transparent',
   },
   rowMe: { borderColor: colors.marker },
   rankChip: {
@@ -325,11 +326,10 @@ const styles = StyleSheet.create({
   rowXp: { ...font.bold, fontSize: 16, color: colors.ink },
   rowXpUnit: { ...font.medium, fontSize: 11, color: colors.inkSoft, marginLeft: -8 },
   segment: {
+    ...shadow.card,
     flexDirection: 'row',
     backgroundColor: colors.surface,
     borderRadius: layout.radius,
-    borderWidth: 1,
-    borderColor: colors.border,
     padding: 3,
     marginBottom: 12,
   },
