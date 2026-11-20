@@ -14,6 +14,7 @@ import {
 import { ReportsProvider } from '../context/ReportsContext'
 import { FavoritesProvider } from '../context/FavoritesContext'
 import { NotificationsProvider } from '../context/NotificationsContext'
+import { LocationProvider } from '../context/LocationContext'
 import { ToastProvider } from '../context/ToastContext'
 import ProgressWatcher from '../components/ProgressWatcher'
 import PushResponseHandler from '../components/PushResponseHandler'
@@ -54,6 +55,8 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <ReportsProvider>
         <NotificationsProvider>
+          {/* Inside Reports and Notifications: the zone check reads both. */}
+          <LocationProvider>
           <ToastProvider>
             {/* Innermost: it reads the signed in user from Reports and reports
                 a failed save through Toast, so it sits inside both. */}
@@ -67,6 +70,7 @@ export default function RootLayout() {
               </Frame>
             </FavoritesProvider>
           </ToastProvider>
+          </LocationProvider>
         </NotificationsProvider>
       </ReportsProvider>
     </SafeAreaProvider>

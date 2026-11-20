@@ -28,14 +28,10 @@ import BadgeRow from '../../components/BadgeRow'
 import { SEARCH_RADIUS_M } from '../../lib/campus'
 import { colors, layout, shadow } from '../../theme/colors'
 import { font } from '../../theme/type'
-import { useLocationPoll } from '../../lib/useLocationPoll'
-import { useSearchZoneAlerts } from '../../lib/useSearchZoneAlerts'
-import AsyncStorage from '@react-native-async-storage/async-storage'
+import { useLocationAccess } from '../../context/LocationContext'
 import NavDrawer from '../../components/NavDrawer'
 import ScreenHeader, { HeaderButton, useHeaderScroll } from '../../components/ScreenHeader'
 import FriendsSection from '../../components/FriendsSection'
-
-const LOCATION_KEY = 'settings.locationAccess'
 
 // Profile page. Sprint 1 deliverable, editable display name and picture.
 // Sign out logic carried over from Hanzhe's home screen implementation.
@@ -69,19 +65,9 @@ const Profile = () => {
   // needs no navigation dependency of its own.
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
   useScrollToTop(scrollRef)
-  const { coords, updatedAt, polling, error: locationError, start, stop } = useLocationPoll()
-  useSearchZoneAlerts(coords, updatedAt)
-
-  // Remember the Location access switch across app restarts.
-  useEffect(() => {
-    AsyncStorage.getItem(LOCATION_KEY).then((v) => { if (v === '1') void start() }).catch(() => { })
-  }, [start])
-
-  const toggleLocation = (on: boolean) => {
-    AsyncStorage.setItem(LOCATION_KEY, on ? '1' : '0').catch(() => { })
-    if (on) void start()
-    else stop()
-  }
+  // Polling and zone alerts run in LocationProvider at the app root, so they
+  // keep working on every screen; this switch only turns them on and off.
+  const { enabled: polling, error: locationError, setEnabled: toggleLocation } = useLocationAccess()
 
   useEffect(() => {
     let active = true

@@ -52,6 +52,14 @@
           "photosPermission": "PinIt uses your photo library so you can add a picture of a lost item.",
           "cameraPermission": "PinIt uses your camera so you can photograph an item on the spot."
         }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "extraProguardRules": "-keep class androidx.work.impl.WorkDatabase_Impl { *; }\n-keep class * extends androidx.room.RoomDatabase { <init>(); }"
+          }
+        }
       ]
     ],
     "extra": {
