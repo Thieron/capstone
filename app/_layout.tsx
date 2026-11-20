@@ -1,3 +1,6 @@
+// Defines the background location task. Must load before anything else so the
+// task exists when Android wakes the app with no screens mounted.
+import '../lib/backgroundLocation'
 import { useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { Platform, StyleSheet, View } from 'react-native'
@@ -14,8 +17,11 @@ import {
 import { ReportsProvider } from '../context/ReportsContext'
 import { FavoritesProvider } from '../context/FavoritesContext'
 import { NotificationsProvider } from '../context/NotificationsContext'
+import { LocationProvider } from '../context/LocationContext'
 import { ToastProvider } from '../context/ToastContext'
 import ProgressWatcher from '../components/ProgressWatcher'
+import PushResponseHandler from '../components/PushResponseHandler'
+import LocationDebugOverlay from '../components/LocationDebugOverlay' // TEMP DEBUG
 import { colors } from '../theme/colors'
 
 SplashScreen.preventAutoHideAsync().catch(() => {})
@@ -53,17 +59,24 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <ReportsProvider>
         <NotificationsProvider>
+          {/* Inside Reports and Notifications: the zone check reads both. */}
+          <LocationProvider>
           <ToastProvider>
             {/* Innermost: it reads the signed in user from Reports and reports
                 a failed save through Toast, so it sits inside both. */}
             <FavoritesProvider>
               {/* Renders nothing; announces level and trust promotions. */}
               <ProgressWatcher />
+              {/* Renders nothing; opens the right screen when a push is tapped. */}
+              {Platform.OS !== 'web' && <PushResponseHandler />}
               <Frame>
                 <Stack screenOptions={{ headerShown: false }} />
               </Frame>
+              {/* TEMP DEBUG: remove once location alerts are confirmed working. */}
+              <LocationDebugOverlay />
             </FavoritesProvider>
           </ToastProvider>
+          </LocationProvider>
         </NotificationsProvider>
       </ReportsProvider>
     </SafeAreaProvider>

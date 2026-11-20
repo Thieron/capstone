@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "58945825728",
+    "project_id": "pinit-28ee4",
+    "storage_bucket": "pinit-28ee4.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:58945825728:android:e67c2a6a3d937399717625",
+        "android_client_info": {
+          "package_name": "com.pinit.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAETwq5l-lIcASxsGtiRINQb7rFCDgijS8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

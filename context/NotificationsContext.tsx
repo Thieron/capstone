@@ -13,6 +13,7 @@ import {
   markNotificationRead,
   toNotification,
 } from '../lib/notifications'
+import { registerForPushAsync, unregisterPushAsync } from '../lib/pushNotifications'
 
 type NotificationsContextType = {
   notifications: AppNotification[]
@@ -22,6 +23,8 @@ type NotificationsContextType = {
   refreshNotifications: () => Promise<void>
   markRead: (id: string) => Promise<void>
   markAllRead: () => Promise<void>
+  // Call before signing out so this device stops getting the old account's pushes.
+  unregisterPush: () => Promise<void>
 }
 
 const NotificationsContext = createContext<NotificationsContextType | null>(null)
@@ -101,6 +104,24 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     return () => { void supabase.removeChannel(channel) }
   }, [userId])
 
+  // Source / AI Citation
+  // Registers this device for push notifications whenever a user signs in
+  // AI Use: Generated with Claude on 2026-11-16
+  // Prompt: using the existing notification system which only notifies in app, implement functionality that pushes a notification to the mobile device
+  const pushToken = useRef<string | null>(null)
+  useEffect(() => {
+    if (!userId) return
+    let active = true
+    void registerForPushAsync().then((token) => { if (active) pushToken.current = token })
+    return () => { active = false }
+  }, [userId])
+
+  const unregisterPush = async () => {
+    const token = pushToken.current
+    pushToken.current = null
+    await unregisterPushAsync(token)
+  }
+
   // Update the list right away so the badge drops instantly, then save to the database.
   const markRead = async (id: string) => {
     const now = new Date()
@@ -136,6 +157,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         refreshNotifications,
         markRead,
         markAllRead,
+        unregisterPush,
       }}
     >
       {children}

@@ -15,10 +15,10 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { useLocalSearchParams, useRouter, useScrollToTop } from 'expo-router'
 import * as ImagePicker from 'expo-image-picker'
-import googleSignin from '../../lib/googleSignin'
 import { supabase } from '../../lib/supabase'
 import { signOut } from '../../lib/auth'
 import { useReports } from '../../context/ReportsContext'
+import { useNotifications } from '../../context/NotificationsContext'
 import { useToast } from '../../context/ToastContext'
 import { buildLeaderboard, scoreFrom, XP_PER_LEVEL } from '../../lib/xp'
 import TrustBadge from '../../components/TrustBadge'
@@ -28,14 +28,10 @@ import BadgeRow from '../../components/BadgeRow'
 import { SEARCH_RADIUS_M } from '../../lib/campus'
 import { colors, layout, shadow } from '../../theme/colors'
 import { font } from '../../theme/type'
-import { useLocationPoll } from '../../lib/useLocationPoll'
-import { useSearchZoneAlerts } from '../../lib/useSearchZoneAlerts'
-import AsyncStorage from '@react-native-async-storage/async-storage'
+import { useLocationAccess } from '../../context/LocationContext'
 import NavDrawer from '../../components/NavDrawer'
 import ScreenHeader, { HeaderButton, useHeaderScroll } from '../../components/ScreenHeader'
 import FriendsSection from '../../components/FriendsSection'
-
-const LOCATION_KEY = 'settings.locationAccess'
 
 // Profile page. Sprint 1 deliverable, editable display name and picture.
 // Sign out logic carried over from Hanzhe's home screen implementation.
@@ -47,6 +43,7 @@ const Profile = () => {
   const router = useRouter()
   const { guest } = useLocalSearchParams<{ guest?: string }>()
   const { myReports: reports, reports: allReports, requests, userId } = useReports()
+  const { unregisterPush } = useNotifications()
 
   // The guest param only exists when someone arrives from the sign-in screen.
   // Reaching Profile from the tab bar or the drawer carries no param, so the
@@ -68,19 +65,15 @@ const Profile = () => {
   // needs no navigation dependency of its own.
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
   useScrollToTop(scrollRef)
-  const { coords, updatedAt, polling, error: locationError, start, stop } = useLocationPoll()
-  useSearchZoneAlerts(coords, updatedAt)
-
-  // Remember the Location access switch across app restarts.
-  useEffect(() => {
-    AsyncStorage.getItem(LOCATION_KEY).then((v) => { if (v === '1') void start() }).catch(() => { })
-  }, [start])
-
-  const toggleLocation = (on: boolean) => {
-    AsyncStorage.setItem(LOCATION_KEY, on ? '1' : '0').catch(() => { })
-    if (on) void start()
-    else stop()
-  }
+  // Polling and zone alerts run in LocationProvider at the app root, so they
+  // keep working on every screen; this switch only turns them on and off.
+  const {
+    enabled: polling,
+    error: locationError,
+    setEnabled: toggleLocation,
+    showDebug, // TEMP DEBUG
+    setShowDebug, // TEMP DEBUG
+  } = useLocationAccess()
 
   useEffect(() => {
     let active = true
@@ -166,6 +159,11 @@ const Profile = () => {
   const handleSignOut = async () => {
     setSigningOut(true)
     try {
+      // Remove this device's push token while still signed in (the database
+      // only lets users delete their own). Never throws.
+      // AI Use: Added with Claude on 2026-11-16 for push notifications.
+      await unregisterPush()
+
       await signOut()
       router.replace('/')
     } catch (error) {
@@ -370,6 +368,26 @@ const Profile = () => {
             {locationError ? (
               <Text style={[styles.note, styles.locationError]}>{locationError}</Text>
             ) : null}
+
+            {/* TEMP DEBUG: remove with components/LocationDebugOverlay.tsx. */}
+            <View style={styles.divider} />
+
+            <View style={styles.settingRow}>
+              <View style={styles.settingIcon}>
+                <Ionicons name="bug-outline" size={17} color={colors.marker} />
+              </View>
+              <View style={styles.settingBody}>
+                <Text style={styles.settingLabel}>Show location debug</Text>
+                <Text style={styles.settingHint}>
+                  Temporary panel showing each GPS reading and the zone check.
+                </Text>
+              </View>
+              <Switch
+                value={showDebug}
+                onValueChange={setShowDebug}
+                trackColor={{ true: colors.marker }}
+              />
+            </View>
 
             <View style={styles.divider} />
 

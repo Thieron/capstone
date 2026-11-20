@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from 'react'
 import { toSearchRequest } from '../lib/searchRequests'
 import { supabase } from '../lib/supabase'
-import { reportError, toReport, uploadReportPhoto } from '../lib/reports'
+import { reportError, toReport, uploadReportPhoto, type ReportRow } from '../lib/reports'
 
 export type Report = {
   returnLocation: string | null
@@ -153,6 +153,46 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
       currentUser.current = undefined
     }
   }, [refreshReports, refreshRequests])
+
+  // Source / AI Citation
+  // Live updates for lost reports so other people's new reports reach the feed, map and search zone check without a refresh
+  // AI Use: Generated with Claude on 2026-11-20
+  // Prompt: search zone notifications only fire after refreshing so the new report shows up make new reports appear live
+  useEffect(() => {
+    const channel = supabase
+      .channel(`lost_reports:${userId ?? 'guest'}`)
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'lost_reports' },
+        (payload) => {
+          const added = toReport(payload.new as ReportRow)
+          // Own reports also arrive through refreshReports, so drop any copy first.
+          setReports((previous) => [added, ...previous.filter((r) => r.id !== added.id)])
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'lost_reports' },
+        (payload) => {
+          const changed = toReport(payload.new as ReportRow)
+          setReports((previous) => previous.some((r) => r.id === changed.id)
+            ? previous.map((r) => r.id === changed.id ? changed : r)
+            // Not in the list yet, e.g. it was just made visible to this user.
+            : [changed, ...previous])
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'DELETE', schema: 'public', table: 'lost_reports' },
+        (payload) => {
+          // Deletes only carry the primary key.
+          const id = (payload.old as { id?: string }).id
+          if (id) setReports((previous) => previous.filter((r) => r.id !== id))
+        }
+      )
+      .subscribe()
+    return () => { void supabase.removeChannel(channel) }
+  }, [userId])
 
   const addReport = async (input: NewReportInput) => {
     const owner = currentUser.current
