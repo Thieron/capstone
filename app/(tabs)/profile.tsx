@@ -67,7 +67,13 @@ const Profile = () => {
   useScrollToTop(scrollRef)
   // Polling and zone alerts run in LocationProvider at the app root, so they
   // keep working on every screen; this switch only turns them on and off.
-  const { enabled: polling, error: locationError, setEnabled: toggleLocation } = useLocationAccess()
+  const {
+    enabled: polling,
+    error: locationError,
+    setEnabled: toggleLocation,
+    showDebug, // TEMP DEBUG
+    setShowDebug, // TEMP DEBUG
+  } = useLocationAccess()
 
   useEffect(() => {
     let active = true
@@ -362,6 +368,26 @@ const Profile = () => {
             {locationError ? (
               <Text style={[styles.note, styles.locationError]}>{locationError}</Text>
             ) : null}
+
+            {/* TEMP DEBUG: remove with components/LocationDebugOverlay.tsx. */}
+            <View style={styles.divider} />
+
+            <View style={styles.settingRow}>
+              <View style={styles.settingIcon}>
+                <Ionicons name="bug-outline" size={17} color={colors.marker} />
+              </View>
+              <View style={styles.settingBody}>
+                <Text style={styles.settingLabel}>Show location debug</Text>
+                <Text style={styles.settingHint}>
+                  Temporary panel showing each GPS reading and the zone check.
+                </Text>
+              </View>
+              <Switch
+                value={showDebug}
+                onValueChange={setShowDebug}
+                trackColor={{ true: colors.marker }}
+              />
+            </View>
 
             <View style={styles.divider} />
 

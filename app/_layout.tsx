@@ -18,6 +18,7 @@ import { LocationProvider } from '../context/LocationContext'
 import { ToastProvider } from '../context/ToastContext'
 import ProgressWatcher from '../components/ProgressWatcher'
 import PushResponseHandler from '../components/PushResponseHandler'
+import LocationDebugOverlay from '../components/LocationDebugOverlay' // TEMP DEBUG
 import { colors } from '../theme/colors'
 
 SplashScreen.preventAutoHideAsync().catch(() => {})
@@ -68,6 +69,8 @@ export default function RootLayout() {
               <Frame>
                 <Stack screenOptions={{ headerShown: false }} />
               </Frame>
+              {/* TEMP DEBUG: remove once location alerts are confirmed working. */}
+              <LocationDebugOverlay />
             </FavoritesProvider>
           </ToastProvider>
           </LocationProvider>
