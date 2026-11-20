@@ -15,9 +15,12 @@ const palette = {
   alert: '#C32B52',        // UVA Magenta darkened to pass on white
   alertSoft: '#FBCFDA',    // UVA Magenta 25%
   info: '#009FDF',         // UVA Cyan
-  stone: '#F5F6F8',        // cool neutral so the ground sits under UVA Blue
+  // Warm sand, not neutral grey. White cards on a cool near-white gave
+  // almost no separation, which is what made the app read washed out.
+  // Grounds is brick and warm stone, so the ground is warm too.
+  stone: '#F5F1EA',
   white: '#FFFFFF',
-  rule: '#E2E4EA',
+  rule: '#E6DFD4',        // hairline warmed to match the ground
 }
 
 export const colors = {
@@ -48,7 +51,36 @@ export const colors = {
   border: palette.rule,
   surface: palette.white,
   background: palette.stone,
+  // Secondary text and icons on the navy header band.
+  headerMuted: '#9AA3BA',
   danger: palette.alert,
+}
+
+// Cards float on the ground instead of being outlined on it. A hairline
+// border is a drawn edge, which is what made the app read as a wireframe; a
+// shadow is depth, which is what the kit uses and why its cards look settled.
+//
+// The shadow is warm and nearly transparent. Pure black at any real strength
+// looks like dirt on a sand ground, so this is a brown-black at 7%, spread
+// wide and offset barely at all.
+export const shadow = {
+  // Everyday cards, rows and tiles.
+  card: {
+    shadowColor: '#2A2118',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.07,
+    shadowRadius: 10,
+    // Android ignores the four above and uses this instead.
+    elevation: 2,
+  },
+  // Things that sit over other things: the map sheet, floating buttons.
+  raised: {
+    shadowColor: '#2A2118',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.13,
+    shadowRadius: 18,
+    elevation: 7,
+  },
 }
 
 export const layout = {

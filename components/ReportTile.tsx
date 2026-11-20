@@ -1,0 +1,152 @@
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { Ionicons } from '@expo/vector-icons'
+import Photo from './Photo'
+import type { Report } from '../context/ReportsContext'
+import { useFavorites } from '../context/FavoritesContext'
+import { useToast } from '../context/ToastContext'
+import { shareReport } from '../lib/share'
+import { STATE_COLOR, STATE_LABEL, STATE_TINT, stateOf, timeLeft } from '../lib/reportState'
+import { tapLight, tapSuccess } from '../lib/haptics'
+import { colors, layout, shadow } from '../theme/colors'
+import { font } from '../theme/type'
+
+type Props = {
+  report: Report
+}
+
+// Photo-first tile for the two-column feed. In a lost and found the photo is
+// the identifying information, so it leads rather than sitting in a 64px
+// thumbnail beside the text.
+const ReportTile = ({ report }: Props) => {
+  const state = stateOf(report)
+  const dimmed = state === 'recovered' || state === 'expired'
+  // Building is more useful than the free-text location when both exist.
+  const place = report.building?.trim() || report.location
+  const { isFavorite, toggleFavorite } = useFavorites()
+  const saved = isFavorite(report.id)
+  const { showToast } = useToast()
+
+  const onShare = async () => {
+    const outcome = await shareReport(report.id, report.title)
+    if (outcome === 'copied') showToast('Link copied')
+    if (outcome === 'failed') showToast('Could not share that')
+  }
+
+  return (
+    <View style={styles.tile}>
+      {report.imageUri ? (
+        <Photo uri={report.imageUri} style={styles.photo} dimmed={dimmed} />
+      ) : (
+        // A photoless report would leave a hole in the grid, so the title's
+        // initial stands in for one.
+        <View style={[styles.photo, styles.photoEmpty]}>
+          <Text style={styles.photoLetter}>{report.title.charAt(0).toUpperCase()}</Text>
+        </View>
+      )}
+
+      {/* The kit's heart sits beside the title, where a two line title would
+          squeeze it. Over the photo it keeps a full tap target and reads the
+          same on every tile. Nested in the tile's own Touchable: this one
+          wins the tap, so saving never opens the item. */}
+      <TouchableOpacity
+        style={styles.heart}
+        onPress={() => { toggleFavorite(report.id); saved ? tapLight() : tapSuccess() }}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityState={{ selected: saved }}
+        accessibilityLabel={saved ? `Remove ${report.title} from favorites` : `Save ${report.title}`}
+      >
+        {/* Filled red once saved and it stays that way: the list is read off
+            the device on launch, so it survives a refresh and a restart. */}
+        <Ionicons
+          name={saved ? 'heart' : 'heart-outline'}
+          size={18}
+          color={saved ? colors.alert : colors.ink}
+        />
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={styles.share}
+        onPress={() => { tapLight(); void onShare() }}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityLabel={`Share ${report.title}`}
+      >
+        <Ionicons name="share-social-outline" size={17} color={colors.ink} />
+      </TouchableOpacity>
+
+      <View style={styles.body}>
+        <Text style={[styles.title, dimmed && styles.titleDimmed]} numberOfLines={2}>
+          {report.title}
+        </Text>
+        {place ? (
+          <View style={styles.placeRow}>
+            <Ionicons name="location-outline" size={12} color={colors.inkSoft} />
+            <Text style={styles.place} numberOfLines={1}>{place}</Text>
+          </View>
+        ) : null}
+      </View>
+
+      {/* The kit puts a Share bar across the bottom of each card. Status is
+          more useful here and needs no new feature, so the strip carries
+          state and, while a search is live, how long is left. */}
+      <View style={[styles.strip, { backgroundColor: STATE_TINT[state] }]}>
+        <Text style={[styles.stripText, { color: STATE_COLOR[state] }]} numberOfLines={1}>
+          {state === 'active' || state === 'urgent'
+            ? `${STATE_LABEL[state]} · ${timeLeft(report.expiresAt)}`
+            : STATE_LABEL[state]}
+        </Text>
+      </View>
+    </View>
+  )
+}
+
+export default ReportTile
+
+const styles = StyleSheet.create({
+  tile: {
+    ...shadow.card,
+    backgroundColor: colors.surface,
+    borderRadius: layout.radius,
+    overflow: 'hidden',
+  },
+  photo: { width: '100%', aspectRatio: 1, backgroundColor: colors.background },
+  dimmed: { opacity: 0.55 },
+  photoEmpty: {
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  photoLetter: { ...font.bold, fontSize: 40, color: colors.border },
+  // Translucent white rather than solid, so a photo still shows through and
+  // the button does not read as a sticker on top of the picture.
+  share: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heart: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  body: { paddingHorizontal: 10, paddingTop: 9, paddingBottom: 10, gap: 4 },
+  title: { ...font.semibold, fontSize: 14, color: colors.ink, lineHeight: 18 },
+  titleDimmed: { color: colors.inkMid },
+  placeRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  place: { ...font.regular, fontSize: 11, color: colors.inkSoft, flex: 1 },
+  strip: { paddingVertical: 6, paddingHorizontal: 10, alignItems: 'center' },
+  stripText: { ...font.bold, fontSize: 10, letterSpacing: 0.3 },
+})

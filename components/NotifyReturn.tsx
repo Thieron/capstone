@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase'
 import { reportError } from '../lib/reports'
 import { useReports } from '../context/ReportsContext'
 import { useToast } from '../context/ToastContext'
-import { colors } from '../theme/colors'
+import { colors, shadow } from '../theme/colors'
 import { font } from '../theme/type'
 
 const RETURN_LOCATION = 'Newcomb Hall First-Floor Information Desk'
@@ -83,7 +83,20 @@ const styles = StyleSheet.create({
   dialog: { width: '100%', maxWidth: 420, borderRadius: 16, padding: 22, backgroundColor: colors.surface },
   title: { ...font.bold, fontSize: 21, color: colors.ink },
   description: { ...font.regular, fontSize: 14, lineHeight: 21, color: colors.inkMid, marginTop: 10 },
-  location: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 15, marginTop: 20, borderWidth: 1, borderColor: colors.border, borderRadius: 10 },
+  location: {
+    ...shadow.card,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 15,
+    marginTop: 20,
+    borderRadius: 10,
+    backgroundColor: colors.surface,
+    // Transparent so a state style below can colour this edge without
+    // the row changing size when it does.
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
   selected: { borderColor: colors.marker, backgroundColor: colors.markerSoft },
   radio: { color: colors.marker, fontSize: 21 }, locationText: { ...font.medium, flex: 1, color: colors.ink, fontSize: 15, lineHeight: 22 },
   error: { ...font.regular, color: colors.danger, marginTop: 12 },

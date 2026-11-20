@@ -1,0 +1,52 @@
+import type { Report } from '../context/ReportsContext'
+import { colors } from '../theme/colors'
+
+// One definition of what state a report is in, shared by the feed tile, the
+// My Reports card, and anything else that needs to colour or label a report.
+// It used to live inside ReportCard, which meant a second surface could not
+// reuse it without copying it and letting the two drift.
+export type ReportState = 'ready_for_pickup' | 'recovered' | 'expired' | 'urgent' | 'active'
+
+export function stateOf(report: Report): ReportState {
+  if (report.status === 'ready_for_pickup') return 'ready_for_pickup'
+  if (report.status === 'resolved') return 'recovered'
+  const msLeft = report.expiresAt.getTime() - Date.now()
+  if (msLeft <= 0) return 'expired'
+  if (msLeft <= 2 * 60 * 60 * 1000) return 'urgent'
+  return 'active'
+}
+
+export function timeLeft(expiresAt: Date) {
+  const ms = expiresAt.getTime() - Date.now()
+  if (ms <= 0) return 'Expired'
+  const hours = Math.floor(ms / (1000 * 60 * 60))
+  if (hours >= 1) return `${hours}h left`
+  const minutes = Math.max(1, Math.floor(ms / (1000 * 60)))
+  return `${minutes}m left`
+}
+
+// Ready for pickup is the one state with no UVA token behind it, because it
+// is neither a warning nor a success. Cyan is the brand's own secondary.
+export const STATE_COLOR: Record<ReportState, string> = {
+  ready_for_pickup: '#1B6FA8',
+  recovered: colors.recovered,
+  expired: colors.expired,
+  urgent: colors.alert,
+  active: colors.marker,
+}
+
+export const STATE_LABEL: Record<ReportState, string> = {
+  ready_for_pickup: 'Ready for pickup',
+  recovered: 'Recovered',
+  expired: 'Expired',
+  urgent: 'Ending soon',
+  active: 'Searching',
+}
+
+export const STATE_TINT: Record<ReportState, string> = {
+  ready_for_pickup: '#E5F0FA',
+  recovered: colors.recoveredSoft,
+  expired: '#E8EAE6',
+  urgent: colors.alertSoft,
+  active: colors.markerSoft,
+}

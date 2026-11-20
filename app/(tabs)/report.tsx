@@ -25,7 +25,7 @@ import {
   type ViewStyle,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { useFocusEffect, useRouter } from 'expo-router'
+import { useFocusEffect, useRouter, useScrollToTop } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import * as ImagePicker from 'expo-image-picker'
 import CampusMap from '../../components/CampusMap'
@@ -33,11 +33,12 @@ import { useReports } from '../../context/ReportsContext'
 import type { Coordinate } from '../../lib/campus'
 import { reportError } from '../../lib/reports'
 import { useToast } from '../../context/ToastContext'
-import { tapSuccess, tapWarning } from '../../lib/haptics'
+import { tapLight, tapSuccess, tapWarning } from '../../lib/haptics'
 import { colors, layout } from '../../theme/colors'
 import { font } from '../../theme/type'
 import { knownBuildings, suggestBuildings } from '../../lib/hotspots'
 import NavDrawer from '../../components/NavDrawer'
+import ScreenHeader, { HeaderButton, useHeaderScroll } from '../../components/ScreenHeader'
 import { useFriends } from '../../lib/friends'
 
 // AI Citation
@@ -108,13 +109,17 @@ const Segmented = <T extends string>({ options, value, onChange, disabled }: Seg
 type FieldProps = {
   label: string
   optional?: boolean
+  // Persistent guidance. A placeholder disappears the moment someone types,
+  // which is exactly when they still need to know what a good answer is.
+  hint?: string
   error?: string
   style?: StyleProp<ViewStyle>
   children: ReactNode
 }
 
-// Label row (with an "Optional" tag) above one input, plus an inline error.
-const Field = ({ label, optional, error, style, children }: FieldProps) => (
+// Label row (with an "Optional" tag) above one input, then a hint or, once
+// something is wrong, the error in its place.
+const Field = ({ label, optional, hint, error, style, children }: FieldProps) => (
   <View style={[styles.field, style]}>
     <View style={styles.labelRow}>
       <Text style={styles.label}>{label}</Text>
@@ -126,6 +131,8 @@ const Field = ({ label, optional, error, style, children }: FieldProps) => (
         <Ionicons name="alert-circle" size={14} color={colors.alert} />
         <Text style={styles.fieldError}>{error}</Text>
       </View>
+    ) : hint ? (
+      <Text style={styles.fieldHint}>{hint}</Text>
     ) : null}
   </View>
 )
@@ -181,6 +188,8 @@ const ReportScreen = () => {
   // ComponentRef reads the ref type off ScrollView's props, so this works whether
   // the installed React Native types ScrollView as a class or a function component.
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
+  // Reuses the ref the form already keeps for jumping to an invalid field.
+  useScrollToTop(scrollRef)
   // Y offset of the "What did you lose?" section, so validation can scroll to it.
   const detailsY = useRef(0)
 
@@ -197,7 +206,7 @@ const ReportScreen = () => {
   const [saving, setSaving] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [attempted, setAttempted] = useState(false)
-  const [scrolled, setScrolled] = useState(false)
+  const { scrolled, scrollProps } = useHeaderScroll()
   const [visibility, setVisibility] = useState<Visibility>('public')
   const {
     friends,
@@ -244,19 +253,40 @@ const ReportScreen = () => {
 
   // Image selection follows the Expo SDK 57 ImagePicker API
   // Source: https://docs.expo.dev/versions/v57.0.0/sdk/imagepicker/
-  const pickImage = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      quality: 0.7,
-      base64: true,
-    })
+  const options = (): ImagePicker.ImagePickerOptions => ({
+    mediaTypes: ['images'],
+    allowsEditing: true,
+    quality: 0.7,
+    base64: true,
+  })
 
-    if (!result.canceled) {
-      setImageUri(result.assets[0].uri)
-      setImageBase64(result.assets[0].base64 ?? null)
-      setError('')
+  const keep = (result: ImagePicker.ImagePickerResult) => {
+    if (result.canceled) return
+    setImageUri(result.assets[0].uri)
+    setImageBase64(result.assets[0].base64 ?? null)
+    setError('')
+  }
+
+  const pickImage = async () => {
+    keep(await ImagePicker.launchImageLibraryAsync(options()))
+  }
+
+  // Most lost items are photographed on the spot, so the camera matters more
+  // than the library here. Its permission is separate from the library's and
+  // is only asked for the first time this is pressed.
+  const takePhoto = async () => {
+    const { granted, canAskAgain } = await ImagePicker.requestCameraPermissionsAsync()
+    if (!granted) {
+      tapWarning()
+      showToast(
+        canAskAgain
+          ? 'Camera access is needed to take a photo'
+          : 'Turn on camera access for PinIt in Settings'
+      )
+      return
     }
+    tapLight()
+    keep(await ImagePicker.launchCameraAsync(options()))
   }
 
   const removePhoto = () => {
@@ -337,30 +367,13 @@ const ReportScreen = () => {
     }
   }
 
-  // Show a hairline under the header only once content scrolls beneath it.
-  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const next = e.nativeEvent.contentOffset.y > 4
-    if (next !== scrolled) setScrolled(next)
-  }
-
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <View style={[styles.header, scrolled && styles.headerScrolled]}>
-        <View style={styles.headerInner}>
-          <Text style={styles.headerTitle} accessibilityRole="header">
-            Report a lost item
-          </Text>
-          <TouchableOpacity
-            style={styles.iconButton}
-            onPress={() => setMenuOpen(true)}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Open menu"
-          >
-            <Ionicons name="menu" size={22} color={colors.ink} />
-          </TouchableOpacity>
-        </View>
-      </View>
+      <ScreenHeader
+        title="Report a lost item"
+        scrolled={scrolled}
+        actions={<HeaderButton icon="menu" label="Open menu" onPress={() => setMenuOpen(true)} />}
+      />
 
       <ScrollView
         ref={scrollRef}
@@ -368,8 +381,8 @@ const ReportScreen = () => {
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
-        onScroll={onScroll}
-        scrollEventThrottle={16}
+        keyboardDismissMode="on-drag"
+        {...scrollProps}
       >
         <View style={styles.column}>
           {/* 1. Where: map, then a general area OR an exact spot */}
@@ -387,7 +400,7 @@ const ReportScreen = () => {
 
             <View style={styles.mapCard} pointerEvents={saving ? 'none' : 'auto'}>
               <View style={styles.map}>
-                <CampusMap pins={[]} selected={pin} onMapPress={setPin} />
+                <CampusMap pins={[]} selected={pin} onMapPress={(coord) => { tapLight(); setPin(coord) }} />
               </View>
               <View style={styles.mapFooter}>
                 <Ionicons
@@ -419,7 +432,10 @@ const ReportScreen = () => {
             />
 
             {locationMode === 'area' ? (
-              <Field label="Describe the area">
+              <Field
+              label="Describe the area"
+              hint="A landmark beats an address. People search on foot."
+            >
                 <Input
                   icon="location-outline"
                   editable={!saving}
@@ -498,7 +514,11 @@ const ReportScreen = () => {
               What did you lose?
             </Text>
 
-            <Field label="Item name" error={titleMissing ? 'Give the item a name' : undefined}>
+            <Field
+              label="Item name"
+              hint="What someone would call it if they picked it up."
+              error={titleMissing ? 'Give the item a name' : undefined}
+            >
               <Input
                 editable={!saving}
                 placeholder="Black AirPods case"
@@ -511,6 +531,7 @@ const ReportScreen = () => {
 
             <Field
               label="Description"
+              hint="Colour, brand, stickers, scratches. Details only the owner would know make it yours."
               error={descriptionMissing ? 'Add a few details so people can recognize it' : undefined}
             >
               <Input
@@ -530,9 +551,9 @@ const ReportScreen = () => {
                   <TouchableOpacity
                     style={styles.photoTile}
                     disabled={saving}
-                    onPress={pickImage}
+                    onPress={() => void takePhoto()}
                     accessibilityRole="button"
-                    accessibilityLabel={imageUri ? 'Change photo' : 'Add a photo'}
+                    accessibilityLabel={imageUri ? 'Replace with a new photo' : 'Take a photo'}
                   >
                     {imageUri ? (
                       <Image source={{ uri: imageUri }} style={styles.photoImage} resizeMode="cover" />
@@ -553,18 +574,31 @@ const ReportScreen = () => {
                     </TouchableOpacity>
                   ) : null}
                 </View>
-                <TouchableOpacity
-                  style={styles.photoText}
-                  disabled={saving}
-                  onPress={pickImage}
-                  accessibilityElementsHidden
-                  importantForAccessibility="no-hide-descendants"
-                >
-                  <Text style={styles.photoTitle}>{imageUri ? 'Change photo' : 'Add a photo'}</Text>
-                  <Text style={styles.photoSub}>
-                    {imageUri ? 'Looks good. Tap the × to remove it.' : 'Helps people recognize it'}
-                  </Text>
-                </TouchableOpacity>
+                {/* Two routes, not one. Tapping a vague "Add a photo" used to
+                    open the library, which is the wrong default for something
+                    you are standing in front of. */}
+                <View style={styles.photoText}>
+                  <TouchableOpacity
+                    style={styles.photoChoice}
+                    disabled={saving}
+                    onPress={() => void takePhoto()}
+                    accessibilityRole="button"
+                    accessibilityLabel="Take a photo"
+                  >
+                    <Ionicons name="camera" size={17} color={colors.marker} />
+                    <Text style={styles.photoChoiceText}>Take photo</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.photoChoice}
+                    disabled={saving}
+                    onPress={() => { tapLight(); void pickImage() }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Choose a photo from your library"
+                  >
+                    <Ionicons name="images-outline" size={17} color={colors.marker} />
+                    <Text style={styles.photoChoiceText}>Upload</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
             </Field>
           </View>
@@ -643,41 +677,10 @@ const ReportScreen = () => {
 export default ReportScreen
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: colors.surface },
+  // Body stays white so the filled inputs keep their contrast against it.
+  // Only the inset above the header is navy.
+  safeArea: { flex: 1, backgroundColor: colors.ink },
 
-  // Header
-  header: {
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'transparent',
-  },
-  headerScrolled: { borderBottomColor: colors.border },
-  headerInner: {
-    width: '100%',
-    maxWidth: layout.maxWidth,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  headerTitle: {
-    ...font.bold,
-    flex: 1,
-    fontSize: 28,
-    color: colors.ink,
-    letterSpacing: -0.6,
-  },
-  iconButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.background,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
 
   // Scroll body
   scroll: { flex: 1, backgroundColor: colors.surface },
@@ -714,6 +717,7 @@ const styles = StyleSheet.create({
   optional: { ...font.regular, fontSize: 13, color: colors.inkSoft },
   fieldErrorRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   fieldError: { ...font.medium, fontSize: 13, color: colors.alert },
+  fieldHint: { ...font.regular, fontSize: 12, color: colors.inkSoft, lineHeight: 17 },
   inputWrap: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -741,12 +745,16 @@ const styles = StyleSheet.create({
   inputMultiline: { minHeight: 96, paddingVertical: 0, textAlignVertical: 'top' },
 
   // Map
+  // No shadow on this one. shadow.card carries an elevation, and an elevated
+  // view that clips its children stops touches reaching the native map
+  // underneath, which killed dragging and dropping a pin. A hairline gives
+  // the card its edge back and cannot interfere with the map's gestures.
   mapCard: {
     borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
     overflow: 'hidden',
     backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   map: { height: 240 },
   mapFooter: {
@@ -830,7 +838,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  photoText: { flex: 1, gap: 2 },
+  photoText: { flex: 1, gap: 8 },
+  photoChoice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: colors.markerSoft,
+    borderRadius: 9,
+    paddingVertical: 11,
+    paddingHorizontal: 13,
+  },
+  photoChoiceText: { ...font.semibold, fontSize: 14, color: colors.marker },
   photoTitle: { ...font.semibold, fontSize: 15, color: colors.ink },
   photoSub: { ...font.regular, fontSize: 13, color: colors.inkMid },
 

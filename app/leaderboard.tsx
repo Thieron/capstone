@@ -14,9 +14,10 @@ import { useRouter } from 'expo-router'
 import { supabase } from '../lib/supabase'
 import { useReports } from '../context/ReportsContext'
 import { buildLeaderboard, displayNameFor, XP_PER_LEVEL } from '../lib/xp'
-import { colors, layout } from '../theme/colors'
+import { colors, layout, shadow } from '../theme/colors'
 import { font } from '../theme/type'
 import NavDrawer from '../components/NavDrawer'
+import ScreenHeader, { HeaderButton, useHeaderScroll } from '../components/ScreenHeader'
 import TrustBadge from '../components/TrustBadge'
 import { trustForUser } from '../lib/trust'
 
@@ -33,6 +34,7 @@ const Leaderboard = () => {
   const [userId, setUserId] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const { scrolled, scrollProps } = useHeaderScroll()
   const [range, setRange] = useState<'week' | 'all'>('all')
 
   useEffect(() => {
@@ -71,34 +73,19 @@ const Leaderboard = () => {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <View style={styles.band}>
-        <View style={styles.bandInner}>
-          {/* Pops the stack, falling back to the feed on a cold deep link. */}
-          <TouchableOpacity
-            style={styles.backButton}
-            onPress={goBack}
-            hitSlop={12}
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-          >
-            <Ionicons name="chevron-back" size={26} color={colors.surface} />
-          </TouchableOpacity>
-          <View style={styles.bandText}>
-            <Text style={styles.bandTitle}>Ranks</Text>
-            <Text style={styles.bandSub}>XP from posting and recovering items</Text>
-          </View>
-          <TouchableOpacity
-            onPress={() => setMenuOpen(true)}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Open menu"
-          >
-            <Ionicons name="menu" size={26} color={colors.surface} />
-          </TouchableOpacity>
-        </View>
-      </View>
+      {/* Pops the stack, falling back to the feed on a cold deep link. */}
+      <ScreenHeader
+        title="Ranks"
+        subtitle="XP from posting and recovering items"
+        scrolled={scrolled}
+        onBack={goBack}
+        actions={
+          <HeaderButton icon="menu" label="Open menu" onPress={() => setMenuOpen(true)} />
+        }
+      />
 
       <ScrollView
+        {...scrollProps}
         contentContainerStyle={styles.scroll}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.marker} />
@@ -233,25 +220,6 @@ export default Leaderboard
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.ink },
-  band: {
-    backgroundColor: colors.ink,
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 22,
-  },
-  bandInner: {
-    width: '100%',
-    maxWidth: layout.maxWidth,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  bandText: { flex: 1 },
-  // Negative margin lines the chevron's glyph up with the column edge.
-  backButton: { marginLeft: -6 },
-  bandTitle: { ...font.bold, fontSize: 25, color: colors.surface, letterSpacing: -0.5 },
-  bandSub: { ...font.medium, fontSize: 13, color: '#9AA3BA', marginTop: 2 },
   scroll: {
     alignItems: 'center',
     paddingTop: 18,
@@ -262,10 +230,9 @@ const styles = StyleSheet.create({
   },
   column: { width: '100%', maxWidth: layout.maxWidth },
   myCard: {
+    ...shadow.card,
     backgroundColor: colors.surface,
     borderRadius: layout.radiusLg,
-    borderWidth: 1,
-    borderColor: colors.border,
     padding: 20,
   },
   myTop: {
@@ -300,10 +267,9 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   emptyCard: {
+    ...shadow.card,
     backgroundColor: colors.surface,
     borderRadius: layout.radiusLg,
-    borderWidth: 1,
-    borderColor: colors.border,
     paddingVertical: 32,
     paddingHorizontal: 24,
     alignItems: 'center',
@@ -328,15 +294,18 @@ const styles = StyleSheet.create({
   },
   retryText: { ...font.semibold, fontSize: 13, color: colors.ink },
   row: {
+    ...shadow.card,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.surface,
     borderRadius: layout.radius,
-    borderWidth: 1,
-    borderColor: colors.border,
     padding: 13,
     marginBottom: 9,
     gap: 12,
+    // Transparent so a state style below can colour this edge without
+    // the row changing size when it does.
+    borderWidth: 1,
+    borderColor: 'transparent',
   },
   rowMe: { borderColor: colors.marker },
   rankChip: {
@@ -347,7 +316,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  rankChipPodium: { backgroundColor: colors.ink },
   rankText: { ...font.bold, fontSize: 13, color: colors.inkMid },
   rankTextPodium: { color: colors.surface },
   rowBody: { flex: 1 },
@@ -357,19 +325,11 @@ const styles = StyleSheet.create({
   rowMeta: { ...font.regular, fontSize: 12, color: colors.inkSoft, marginTop: 2 },
   rowXp: { ...font.bold, fontSize: 16, color: colors.ink },
   rowXpUnit: { ...font.medium, fontSize: 11, color: colors.inkSoft, marginLeft: -8 },
-  note: {
-    ...font.regular,
-    fontSize: 12,
-    color: colors.inkSoft,
-    marginTop: 18,
-    lineHeight: 18,
-  },
   segment: {
+    ...shadow.card,
     flexDirection: 'row',
     backgroundColor: colors.surface,
     borderRadius: layout.radius,
-    borderWidth: 1,
-    borderColor: colors.border,
     padding: 3,
     marginBottom: 12,
   },

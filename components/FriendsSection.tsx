@@ -16,7 +16,7 @@ import { formatFriendCode, useFriends, type Friend } from '../lib/friends'
 import { useToast } from '../context/ToastContext'
 import { useReports } from '../context/ReportsContext'
 import { tapSuccess, tapWarning } from '../lib/haptics'
-import { colors, layout } from '../theme/colors'
+import { colors, layout, shadow } from '../theme/colors'
 import { font } from '../theme/type'
 
 // AI Citation
@@ -71,12 +71,12 @@ const FriendsSection = ({ userId, onSignIn }: Props) => {
                     </View>
                     <View style={styles.rowText}>
                         <Text style={styles.rowTitle}>Find things with friends</Text>
-                        <Text style={styles.rowSub}>Sign in to get your friend code and add friends.</Text>
+                        <Text style={styles.rowSub}>Log in to get your friend code and add friends.</Text>
                     </View>
                 </View>
                 <View style={styles.divider} />
                 <TouchableOpacity style={styles.signInRow} onPress={onSignIn} accessibilityRole="button">
-                    <Text style={styles.signInText}>Sign in</Text>
+                    <Text style={styles.signInText}>Log in</Text>
                 </TouchableOpacity>
             </View>
         )
@@ -241,10 +241,9 @@ export default FriendsSection
 const styles = StyleSheet.create({
     wrap: { gap: 10 },
     card: {
+    ...shadow.card,
         backgroundColor: colors.surface,
         borderRadius: layout.radius,
-        borderWidth: 1,
-        borderColor: colors.border,
         paddingHorizontal: 14,
     },
     divider: { height: 1, backgroundColor: colors.border },

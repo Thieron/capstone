@@ -9,7 +9,8 @@ import TrustBadge from '../../components/TrustBadge'
 import { trustForUser } from '../../lib/trust'
 import { badgesFor } from '../../lib/badges'
 import BadgeRow from '../../components/BadgeRow'
-import { colors, layout } from '../../theme/colors'
+import ScreenHeader, { useHeaderScroll } from '../../components/ScreenHeader'
+import { colors, layout, shadow } from '../../theme/colors'
 import { font } from '../../theme/type'
 
 // Public, read-only view of another searcher. Built entirely from the reports
@@ -18,6 +19,7 @@ const UserProfile = () => {
   const router = useRouter()
   const { id } = useLocalSearchParams<{ id: string }>()
   const { reports, userId } = useReports()
+  const { scrolled, scrollProps } = useHeaderScroll()
 
   const { row, theirReports } = useMemo(() => {
     const ranked = buildLeaderboard(reports)
@@ -32,31 +34,36 @@ const UserProfile = () => {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <View style={styles.band}>
-        <View style={styles.bandInner}>
-          <TouchableOpacity
-            style={styles.backButton}
-            onPress={() => router.back()}
-            hitSlop={12}
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-          >
-            <Ionicons name="chevron-back" size={26} color={colors.surface} />
-          </TouchableOpacity>
-          <View style={styles.bandText}>
-            <Text style={styles.bandTitle} numberOfLines={1}>{name}</Text>
-            <Text style={styles.bandSub}>
-              {row ? `Rank ${row.rank} · Level ${row.level}` : 'Not ranked yet'}
-            </Text>
-            <View style={styles.bandTrust}>
-              <TrustBadge trust={trustForUser(reports, id)} detailed />
-            </View>
-          </View>
-        </View>
-      </View>
+      {/* The name and rank live in the identity block below now, so the
+          header just says what kind of page this is, the way the item page
+          says "Lost item" above the item's own title. */}
+      <ScreenHeader
+        title="Profile"
+        scrolled={scrolled}
+        onBack={() => router.back()}
+      />
 
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView {...scrollProps} contentContainerStyle={styles.scroll}>
         <View style={styles.column}>
+          {/* The page is reached by tapping a name, so it opens with the
+              person rather than with a statistic. No avatar upload exists
+              yet, so the initial stands in, as it does everywhere else. */}
+          <View style={styles.identity}>
+            <View style={styles.avatar}>
+              <Text style={styles.avatarLetter}>{name.charAt(0).toUpperCase()}</Text>
+            </View>
+            <Text style={styles.identityName} numberOfLines={1}>{name}</Text>
+            <Text style={styles.identityMeta}>
+              {row ? `Rank ${row.rank} on Grounds` : 'Not ranked yet'}
+            </Text>
+          </View>
+
+          {/* Trust moved out of the header when the band went, so it reads
+              as content rather than chrome. */}
+          <View style={styles.bandTrust}>
+            <TrustBadge trust={trustForUser(reports, id)} detailed />
+          </View>
+
           {row ? (
             <View style={styles.card}>
               <Text style={styles.cardLabel}>Total XP</Text>
@@ -120,27 +127,27 @@ const UserProfile = () => {
 export default UserProfile
 
 const styles = StyleSheet.create({
+  identity: { alignItems: 'center', paddingTop: 4, paddingBottom: 22 },
+  avatar: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    backgroundColor: colors.markerSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarLetter: { ...font.bold, fontSize: 34, color: colors.marker },
+  identityName: {
+    ...font.bold,
+    fontSize: 24,
+    color: colors.ink,
+    marginTop: 14,
+    letterSpacing: -0.5,
+  },
+  identityMeta: { ...font.regular, fontSize: 14, color: colors.inkMid, marginTop: 3 },
   safeArea: { flex: 1, backgroundColor: colors.ink },
-  band: {
-    backgroundColor: colors.ink,
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 22,
-  },
-  bandInner: {
-    width: '100%',
-    maxWidth: layout.maxWidth,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  bandText: { flex: 1 },
-  bandTrust: { marginTop: 6, alignSelf: 'flex-start' },
+  bandTrust: { marginBottom: 14, alignSelf: 'flex-start' },
   badgeWrap: { marginTop: 14 },
-  backButton: { marginLeft: -6 },
-  bandTitle: { ...font.bold, fontSize: 25, color: colors.surface, letterSpacing: -0.5 },
-  bandSub: { ...font.medium, fontSize: 13, color: '#9AA3BA', marginTop: 2 },
   scroll: {
     alignItems: 'center',
     paddingTop: 18,
@@ -151,10 +158,9 @@ const styles = StyleSheet.create({
   },
   column: { width: '100%', maxWidth: layout.maxWidth },
   card: {
+    ...shadow.card,
     backgroundColor: colors.surface,
     borderRadius: layout.radiusLg,
-    borderWidth: 1,
-    borderColor: colors.border,
     padding: 20,
   },
   cardLabel: { ...font.medium, fontSize: 13, color: colors.inkSoft },
@@ -170,11 +176,10 @@ const styles = StyleSheet.create({
   barFill: { height: '100%', borderRadius: 3, backgroundColor: colors.marker },
   stats: { flexDirection: 'row', gap: 10, marginTop: 12 },
   stat: {
+    ...shadow.card,
     flex: 1,
     backgroundColor: colors.surface,
     borderRadius: layout.radius,
-    borderWidth: 1,
-    borderColor: colors.border,
     paddingVertical: 16,
     alignItems: 'center',
   },
@@ -189,21 +194,19 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   emptyCard: {
+    ...shadow.card,
     backgroundColor: colors.surface,
     borderRadius: layout.radiusLg,
-    borderWidth: 1,
-    borderColor: colors.border,
     paddingVertical: 28,
     alignItems: 'center',
   },
   emptyText: { ...font.regular, fontSize: 13, color: colors.inkMid },
   reportRow: {
+    ...shadow.card,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.surface,
     borderRadius: layout.radius,
-    borderWidth: 1,
-    borderColor: colors.border,
     padding: 13,
     marginBottom: 9,
     gap: 12,

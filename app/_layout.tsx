@@ -2,15 +2,17 @@ import { useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { Platform, StyleSheet, View } from 'react-native'
 import { Stack } from 'expo-router'
+import { SafeAreaProvider } from 'react-native-safe-area-context'
 import * as SplashScreen from 'expo-splash-screen'
 import {
   useFonts,
-  Archivo_400Regular,
-  Archivo_500Medium,
-  Archivo_600SemiBold,
-  Archivo_700Bold,
-} from '@expo-google-fonts/archivo'
+  Poppins_400Regular,
+  Poppins_500Medium,
+  Poppins_600SemiBold,
+  Poppins_700Bold,
+} from '@expo-google-fonts/poppins'
 import { ReportsProvider } from '../context/ReportsContext'
+import { FavoritesProvider } from '../context/FavoritesContext'
 import { NotificationsProvider } from '../context/NotificationsContext'
 import { ToastProvider } from '../context/ToastContext'
 import ProgressWatcher from '../components/ProgressWatcher'
@@ -32,10 +34,10 @@ function Frame({ children }: { children: ReactNode }) {
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
-    Archivo_400Regular,
-    Archivo_500Medium,
-    Archivo_600SemiBold,
-    Archivo_700Bold,
+    Poppins_400Regular,
+    Poppins_500Medium,
+    Poppins_600SemiBold,
+    Poppins_700Bold,
   })
 
   useEffect(() => {
@@ -45,6 +47,7 @@ export default function RootLayout() {
   if (!fontsLoaded) return null
 
   return (
+<<<<<<< HEAD
     <ReportsProvider>
       <NotificationsProvider>
         <ToastProvider>
@@ -58,6 +61,29 @@ export default function RootLayout() {
         </ToastProvider>
       </NotificationsProvider>
     </ReportsProvider>
+=======
+    // Nothing provided safe area insets before, so useSafeAreaInsets read
+    // zeros and every SafeAreaView measured itself. Inside a Modal that
+    // measurement starts at zero and corrects a frame later, which is what
+    // made the drawer's header jump. Measured once out here, it is stable.
+    <SafeAreaProvider>
+      <ReportsProvider>
+        <NotificationsProvider>
+          <ToastProvider>
+            {/* Innermost: it reads the signed in user from Reports and reports
+                a failed save through Toast, so it sits inside both. */}
+            <FavoritesProvider>
+              {/* Renders nothing; announces level and trust promotions. */}
+              <ProgressWatcher />
+              <Frame>
+                <Stack screenOptions={{ headerShown: false }} />
+              </Frame>
+            </FavoritesProvider>
+          </ToastProvider>
+        </NotificationsProvider>
+      </ReportsProvider>
+    </SafeAreaProvider>
+>>>>>>> 73f22d855bbe2893626d6c027c4ece7b621fdac3
   )
 }
 
