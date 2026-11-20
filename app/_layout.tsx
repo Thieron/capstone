@@ -47,21 +47,6 @@ export default function RootLayout() {
   if (!fontsLoaded) return null
 
   return (
-<<<<<<< HEAD
-    <ReportsProvider>
-      <NotificationsProvider>
-        <ToastProvider>
-          {/* Renders nothing; announces level and trust promotions. */}
-          <ProgressWatcher />
-          {/* Renders nothing; opens the right screen when a push is tapped. */}
-          {Platform.OS !== 'web' && <PushResponseHandler />}
-          <Frame>
-            <Stack screenOptions={{ headerShown: false }} />
-          </Frame>
-        </ToastProvider>
-      </NotificationsProvider>
-    </ReportsProvider>
-=======
     // Nothing provided safe area insets before, so useSafeAreaInsets read
     // zeros and every SafeAreaView measured itself. Inside a Modal that
     // measurement starts at zero and corrects a frame later, which is what
@@ -75,6 +60,8 @@ export default function RootLayout() {
             <FavoritesProvider>
               {/* Renders nothing; announces level and trust promotions. */}
               <ProgressWatcher />
+              {/* Renders nothing; opens the right screen when a push is tapped. */}
+              {Platform.OS !== 'web' && <PushResponseHandler />}
               <Frame>
                 <Stack screenOptions={{ headerShown: false }} />
               </Frame>
@@ -83,7 +70,6 @@ export default function RootLayout() {
         </NotificationsProvider>
       </ReportsProvider>
     </SafeAreaProvider>
->>>>>>> 73f22d855bbe2893626d6c027c4ece7b621fdac3
   )
 }
 

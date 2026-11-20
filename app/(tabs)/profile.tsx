@@ -15,15 +15,11 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { useLocalSearchParams, useRouter, useScrollToTop } from 'expo-router'
 import * as ImagePicker from 'expo-image-picker'
-import googleSignin from '../../lib/googleSignin'
 import { supabase } from '../../lib/supabase'
 import { signOut } from '../../lib/auth'
 import { useReports } from '../../context/ReportsContext'
-<<<<<<< HEAD
 import { useNotifications } from '../../context/NotificationsContext'
-=======
 import { useToast } from '../../context/ToastContext'
->>>>>>> 73f22d855bbe2893626d6c027c4ece7b621fdac3
 import { buildLeaderboard, scoreFrom, XP_PER_LEVEL } from '../../lib/xp'
 import TrustBadge from '../../components/TrustBadge'
 import { TRUST_LABEL, nextTier, trustForUser } from '../../lib/trust'
@@ -171,25 +167,12 @@ const Profile = () => {
   const handleSignOut = async () => {
     setSigningOut(true)
     try {
-<<<<<<< HEAD
-      // Clear the native Google session so the account picker shows next time.
-      // Skipped on web and in Expo Go; ignore errors if the user never used Google.
-      await googleSignin?.GoogleSignin.signOut().catch(() => { })
-
       // Remove this device's push token while still signed in (the database
       // only lets users delete their own). Never throws.
       // AI Use: Added with Claude on 2026-11-16 for push notifications.
       await unregisterPush()
 
-      const { error } = await supabase.auth.signOut()
-      if (error) {
-        Alert.alert('Sign out failed', error.message)
-        return
-      }
-
-=======
       await signOut()
->>>>>>> 73f22d855bbe2893626d6c027c4ece7b621fdac3
       router.replace('/')
     } catch (error) {
       Alert.alert(
