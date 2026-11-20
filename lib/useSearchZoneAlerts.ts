@@ -13,7 +13,9 @@ import { reportError } from './reports'
 // A search runs for 24 h and each extension adds another 24 h.
 const PERIOD_MS = 24 * 60 * 60 * 1000
 
-export function useSearchZoneAlerts(coords: Coordinate | null, updatedAt: Date | null) {
+// sendAlerts is false while the background location task is running: that task
+// sends the alerts then, and both sending would double up.
+export function useSearchZoneAlerts(coords: Coordinate | null, updatedAt: Date | null, sendAlerts = true) {
   const { activeReports, userId } = useReports()
   const { notifications } = useNotifications()
   const [nearby, setNearby] = useState<string[]>([])
@@ -43,6 +45,11 @@ export function useSearchZoneAlerts(coords: Coordinate | null, updatedAt: Date |
 
     // Guests have no notifications list.
     if (!userId) { note('not signed in, no alerts'); finish(); return }
+    if (!sendAlerts) {
+      note(`in ${inside.length} zone(s); background task handles alerts`)
+      finish()
+      return
+    }
 
     for (const report of inside) {
       if (report.ownerId === userId) { note(`skip "${report.title}": your own report`); continue }

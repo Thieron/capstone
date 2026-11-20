@@ -43,7 +43,10 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "PinIt uses your location to alert you when you're near a lost item."
+          "locationWhenInUsePermission": "PinIt uses your location to alert you when you're near a lost item.",
+          "locationAlwaysAndWhenInUsePermission": "PinIt uses your location in the background to alert you when you walk near a lost item, even while the app is closed.",
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
         }
       ],
       [

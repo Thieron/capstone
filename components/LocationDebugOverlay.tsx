@@ -6,18 +6,27 @@
 import { useEffect, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useLocationAccess } from '../context/LocationContext'
+import { BG_DEBUG_KEY } from '../lib/backgroundLocation'
 
 // Remove this component (and its line in app/_layout.tsx) once location alerts
 // are confirmed working.
 export default function LocationDebugOverlay() {
-  const { enabled, error, debug, showDebug } = useLocationAccess()
+  const { enabled, backgroundOn, error, debug, showDebug } = useLocationAccess()
   const insets = useSafeAreaInsets()
 
-  // Re-render every second so "Xs ago" counts up between readings.
+  // Re-render every second so "Xs ago" counts up between readings, and pick up
+  // the background task's last run, which it can only leave in AsyncStorage.
   const [, tick] = useState(0)
+  const [bg, setBg] = useState<{ at: number; result: string } | null>(null)
   useEffect(() => {
-    const id = setInterval(() => tick((n) => n + 1), 1000)
+    const id = setInterval(() => {
+      tick((n) => n + 1)
+      AsyncStorage.getItem(BG_DEBUG_KEY)
+        .then((v) => setBg(v ? JSON.parse(v) : null))
+        .catch(() => { })
+    }, 1000)
     return () => clearInterval(id)
   }, [])
 
@@ -46,6 +55,14 @@ export default function LocationDebugOverlay() {
         in zones: {debug.nearby.length ? debug.nearby.join(', ') : 'none'}
       </Text>
       <Text style={styles.line}>last check: {debug.lastCheck}</Text>
+      <Text style={[styles.line, { color: backgroundOn ? '#7CFC8A' : '#FFD27A' }]}>
+        background: {backgroundOn ? 'ON' : 'OFF (needs "Allow all the time")'}
+      </Text>
+      <Text style={styles.line}>
+        last bg run: {bg
+          ? `${new Date(bg.at).toLocaleTimeString()} (${Math.round((Date.now() - bg.at) / 1000)}s ago)\n${bg.result}`
+          : 'never'}
+      </Text>
       {error ? <Text style={[styles.line, { color: '#FF8A8A' }]}>error: {error}</Text> : null}
     </View>
   )

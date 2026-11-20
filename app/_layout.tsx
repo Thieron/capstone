@@ -1,3 +1,6 @@
+// Defines the background location task. Must load before anything else so the
+// task exists when Android wakes the app with no screens mounted.
+import '../lib/backgroundLocation'
 import { useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { Platform, StyleSheet, View } from 'react-native'
