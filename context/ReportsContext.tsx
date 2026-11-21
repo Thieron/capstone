@@ -24,6 +24,10 @@ export type Report = {
   status: 'active' | 'ready_for_pickup' | 'resolved'
   /** Meters around the pin that get notified (search_radius_m). */
   searchRadius: number
+  /** Who can see it: 'friends' is enforced by row-level security. */
+  visibility: 'public' | 'friends'
+  /** Whether the owner approves each join request ("Request to Join"). */
+  requiresApproval: boolean
 }
 
 export type JoinRequest = {
@@ -49,6 +53,8 @@ type NewReportInput = {
   visibility?: 'public' | 'friends'
   /** Meters around the pin; snapped to 50-200 in steps of 25 (lib/searchRadius.ts). */
   searchRadius?: number
+  /** True for "Request to Join": the owner approves each helper. */
+  requiresApproval?: boolean
 }
 
 type ReportsContextType = {
@@ -223,6 +229,9 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
         visibility: input.visibility ?? 'public',
         // Chosen with the slider on the Report screen. Added with Claude on 2026-11-20.
         search_radius_m: clampRadius(input.searchRadius ?? SEARCH_RADIUS.default),
+        // False lets join requests through without the owner approving them.
+        // Defaults to true, the original behavior. Added with Claude on 2026-11-20.
+        requires_approval: input.requiresApproval ?? true,
       }).select().single()
       if (error) throw error
       if (owner === currentUser.current) {

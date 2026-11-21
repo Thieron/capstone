@@ -22,6 +22,9 @@ import { STATE_COLOR, STATE_LABEL, STATE_TINT, stateOf, timeLeft } from '../../l
 
 // Detail view for a single lost item report.
 // Searchers request to join here, owners approve or decline.
+// AI Use: Updated with Claude on 2026-11-20 for searches posted as "Everyone",
+// which need no approval: joining is instant (the database approves the
+// request), so the wording here says "join" instead of "request to join".
 
 
 const ItemDetail = () => {
@@ -66,6 +69,8 @@ const ItemDetail = () => {
   const requests = report ? requestsForReport(report.id) : []
   const isOwner = !!userId && report?.ownerId === userId
   const mine = requests.find((q) => q.requesterId === userId)
+  // False for searches posted as "Everyone": joining is approved straight away.
+  const needsApproval = report?.requiresApproval ?? true
   const [busy, setBusy] = useState(false)
   const { scrolled, scrollProps } = useHeaderScroll()
   const [refreshing, setRefreshing] = useState(false)
@@ -114,7 +119,7 @@ const ItemDetail = () => {
       await notifyUser({
         userId: report.ownerId,
         type: 'join_request',
-        title: `${myName} wants to join your search`,
+        title: needsApproval ? `${myName} wants to join your search` : `${myName} joined your search`,
         body: report.title,
         reportId: report.id,
       })
@@ -336,8 +341,10 @@ const ItemDetail = () => {
                 {mine.status === 'pending'
                   ? 'Request sent. Waiting for the owner to approve.'
                   : mine.status === 'approved'
-                  ? 'Your request was approved. You are in this search.'
-                  : 'The owner declined this request.'}
+                    ? needsApproval
+                      ? 'Your request was approved. You are in this search.'
+                      : 'You joined this search. You can message the owner.'
+                    : 'The owner declined this request.'}
               </Text>
               {mine.status === 'approved' ? (
                 <View style={styles.participantActions}>
@@ -354,17 +361,29 @@ const ItemDetail = () => {
             report.status === 'active' && report.expiresAt.getTime() > Date.now() ? (
               <TouchableOpacity style={[styles.joinButton, busy && styles.disabled]} disabled={busy}
                 onPress={() => void act(joinSearch)}>
-                <Text style={styles.joinButtonText}>{busy ? 'Sending…' : 'Request to join this search'}</Text>
+                <Text style={styles.joinButtonText}>
+                  {needsApproval
+                    ? busy ? 'Sending…' : 'Request to join this search'
+                    : busy ? 'Joining…' : 'Join this search'}
+                </Text>
               </TouchableOpacity>
             ) : <Text style={styles.sectionNote}>This search is no longer accepting requests.</Text>
           ) : null}
 
           {isOwner ? (
             <>
-              <Text style={styles.sectionHeading}>Search requests ({requests.length})</Text>
-              <Text style={styles.sectionNote}>Approve someone to let them join your search.</Text>
+              <Text style={styles.sectionHeading}>
+                {needsApproval ? 'Search requests' : 'Searchers'} ({requests.length})
+              </Text>
+              <Text style={styles.sectionNote}>
+                {needsApproval
+                  ? 'Approve someone to let them join your search.'
+                  : 'Anyone can join this search. They can message you right away.'}
+              </Text>
               {!requestsLoading && !requestsError && requests.length === 0 ? (
-                <Text style={styles.empty}>No one has asked to join yet.</Text>
+                <Text style={styles.empty}>
+                  {needsApproval ? 'No one has asked to join yet.' : 'No one has joined yet.'}
+                </Text>
               ) : null}
               {requests.map((q) => (
                 <View key={q.id} style={styles.requestCard}>
@@ -374,7 +393,9 @@ const ItemDetail = () => {
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.requestName}>{q.requesterName}</Text>
-                      <Text style={styles.requestMeta}>{q.status === 'pending' ? 'Awaiting approval' : q.status}</Text>
+                      <Text style={styles.requestMeta}>
+                        {q.status === 'pending' ? 'Awaiting approval' : !needsApproval && q.status === 'approved' ? 'Joined' : q.status}
+                      </Text>
                       {/* Approving lets a stranger search for your property, so
                           show what they have actually returned before now. */}
                       <View style={styles.requestTrust}>

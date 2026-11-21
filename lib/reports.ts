@@ -23,6 +23,9 @@ export type ReportRow = {
   status: 'active' | 'ready_for_pickup' | 'resolved'
   // Per-report search radius in meters. Added with Claude on 2026-11-20.
   search_radius_m?: number | null
+  // "Who can see this?" Added with Claude on 2026-11-20.
+  visibility?: 'public' | 'friends' | null
+  requires_approval?: boolean | null
 }
 
 export function toReport(row: ReportRow) {
@@ -49,6 +52,10 @@ export function toReport(row: ReportRow) {
     // The radius the report was saved with. Older reports keep theirs, even
     // above today's 200 m limit; 150 m covers rows without the column.
     searchRadius: row.search_radius_m ?? SEARCH_RADIUS.default,
+    visibility: row.visibility ?? 'public',
+    // Reports from before this option existed keep needing approval, which
+    // is how joining worked for every search until now.
+    requiresApproval: row.requires_approval ?? true,
   }
 }
 

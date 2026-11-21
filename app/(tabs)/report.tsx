@@ -56,6 +56,8 @@ import { SEARCH_RADIUS, formatRadius } from '../../lib/searchRadius'
 // visibility choice (enforced by row-level security on lost_reports).
 // Updated with Claude on 2026-11-20 to add a search radius slider under the
 // map (50-200 m, saved per report; replaces the fixed radius in Settings).
+// Updated with Claude on 2026-11-20 so "Who can see this?" has three options:
+// Everyone, Request to Join (owner approves helpers), and Friends Only.
 
 type IconName = ComponentProps<typeof Ionicons>['name']
 
@@ -69,15 +71,78 @@ const LOCATION_MODES = [
 
 type LocationMode = (typeof LOCATION_MODES)[number]['key']
 
-// Who can see the search. 'friends' is enforced server-side by row-level security.
+// Who can see the search, and whether joining it needs the owner's approval.
+// 'request' is the search that used to be called Everyone: public, and the
+// owner approves each helper. 'friends' is enforced server-side by row-level
+// security and also needs approval, as before. 'public' (the new Everyone)
+// is the only one where people who join are approved automatically
+// (requires_approval on lost_reports).
 const VISIBILITY_OPTIONS = [
-  { key: 'public', label: 'Everyone', icon: 'globe-outline' },
-  { key: 'friends', label: 'Friends only', icon: 'people-outline' },
-] as const satisfies readonly { key: string; label: string; icon: IconName }[]
+  {
+    key: 'public',
+    label: 'Everyone',
+    icon: 'globe-outline',
+    detail: 'Anyone can see it and join right away.',
+  },
+  {
+    key: 'request',
+    label: 'Request to Join',
+    icon: 'hand-left-outline',
+    detail: 'Anyone can see it. You approve who joins.',
+  },
+  {
+    key: 'friends',
+    label: 'Friends Only',
+    icon: 'people-outline',
+    detail: 'Only your friends can see it. You approve who joins.',
+  },
+] as const satisfies readonly { key: string; label: string; icon: IconName; detail: string }[]
 
 type Visibility = (typeof VISIBILITY_OPTIONS)[number]['key']
 
 type SegmentOption<T extends string> = { key: T; label: string; icon: IconName }
+
+type ChoiceOption<T extends string> = SegmentOption<T> & { detail: string }
+
+type ChoiceListProps<T extends string> = {
+  options: readonly ChoiceOption<T>[]
+  value: T
+  onChange: (key: T) => void
+  disabled?: boolean
+}
+
+// Stacked version of the pill switch for choices that need a line of
+// explanation each. Three labels like "Request to Join" do not fit side by
+// side on a phone. Same grey track and white raised selection as Segmented.
+const ChoiceList = <T extends string>({ options, value, onChange, disabled }: ChoiceListProps<T>) => (
+  <View style={styles.choiceList} accessibilityRole="radiogroup">
+    {options.map((option) => {
+      const active = value === option.key
+      return (
+        <TouchableOpacity
+          key={option.key}
+          style={[styles.choice, active && styles.choiceActive]}
+          disabled={disabled}
+          onPress={() => onChange(option.key)}
+          accessibilityRole="radio"
+          accessibilityState={{ checked: active, disabled: !!disabled }}
+          accessibilityHint={option.detail}
+        >
+          <Ionicons name={option.icon} size={18} color={active ? colors.marker : colors.inkMid} />
+          <View style={styles.choiceBody}>
+            <Text style={[styles.choiceLabel, active && styles.choiceLabelActive]}>{option.label}</Text>
+            <Text style={styles.choiceDetail}>{option.detail}</Text>
+          </View>
+          <Ionicons
+            name={active ? 'radio-button-on' : 'radio-button-off'}
+            size={20}
+            color={active ? colors.marker : colors.inkSoft}
+          />
+        </TouchableOpacity>
+      )
+    })}
+  </View>
+)
 
 type SegmentedProps<T extends string> = {
   options: readonly SegmentOption<T>[]
@@ -86,7 +151,7 @@ type SegmentedProps<T extends string> = {
   disabled?: boolean
 }
 
-// Two-option pill switch, used for the location style and for visibility.
+// Two-option pill switch, used for the location style.
 const Segmented = <T extends string>({ options, value, onChange, disabled }: SegmentedProps<T>) => (
   <View style={styles.segmented} accessibilityRole="tablist">
     {options.map((option) => {
@@ -211,7 +276,8 @@ const ReportScreen = () => {
   const [menuOpen, setMenuOpen] = useState(false)
   const [attempted, setAttempted] = useState(false)
   const { scrolled, scrollProps } = useHeaderScroll()
-  const [visibility, setVisibility] = useState<Visibility>('public')
+  // Request to Join is the default, matching how every search worked before.
+  const [visibility, setVisibility] = useState<Visibility>('request')
   const [radius, setRadius] = useState<number>(SEARCH_RADIUS.default)
   const {
     friends,
@@ -247,9 +313,11 @@ const ReportScreen = () => {
 
   const friendCount = friends.length
   const friendsOnlyWithNoFriends = visibility === 'friends' && friendsLoaded && friendCount === 0
+  // Each option explains itself in the list, so the hint underneath is only
+  // for Friends Only, where the friend count changes what it means.
   const visibilityHint =
-    visibility === 'public'
-      ? 'Anyone on PinIt can see this search and help.'
+    visibility !== 'friends'
+      ? null
       : friendsOnlyWithNoFriends
         ? "You haven't added any friends yet, so nobody else would see this."
         : friendsLoaded
@@ -310,7 +378,7 @@ const ReportScreen = () => {
     setRoom('')
     setImageUri(null)
     setImageBase64(null)
-    setVisibility('public')
+    setVisibility('request')
     setRadius(SEARCH_RADIUS.default)
     setAttempted(false)
     setError('')
@@ -358,7 +426,10 @@ const ReportScreen = () => {
         room: exact ? room.trim() : '',
         imageUri,
         imageBase64,
-        visibility,
+        // Request to Join is a public search that needs approval to join, the
+        // way public searches always worked. Only the new Everyone skips it.
+        visibility: visibility === 'friends' ? 'friends' : 'public',
+        requiresApproval: visibility !== 'public',
         searchRadius: radius,
       })
 
@@ -644,7 +715,7 @@ const ReportScreen = () => {
                 <Text style={styles.sectionTitle} accessibilityRole="header">
                   Who can see this?
                 </Text>
-                <Segmented
+                <ChoiceList
                   options={VISIBILITY_OPTIONS}
                   value={visibility}
                   onChange={(next) => {
@@ -653,14 +724,16 @@ const ReportScreen = () => {
                   }}
                   disabled={saving}
                 />
-                <View style={styles.visibilityHint}>
-                  <Ionicons
-                    name={friendsOnlyWithNoFriends ? 'alert-circle-outline' : 'information-circle-outline'}
-                    size={16}
-                    color={friendsOnlyWithNoFriends ? colors.marker : colors.inkSoft}
-                  />
-                  <Text style={styles.visibilityHintText}>{visibilityHint}</Text>
-                </View>
+                {visibilityHint ? (
+                  <View style={styles.visibilityHint}>
+                    <Ionicons
+                      name={friendsOnlyWithNoFriends ? 'alert-circle-outline' : 'information-circle-outline'}
+                      size={16}
+                      color={friendsOnlyWithNoFriends ? colors.marker : colors.inkSoft}
+                    />
+                    <Text style={styles.visibilityHintText}>{visibilityHint}</Text>
+                  </View>
+                ) : null}
                 {friendsOnlyWithNoFriends ? (
                   <TouchableOpacity
                     style={styles.addFriendsLink}
@@ -831,6 +904,30 @@ const styles = StyleSheet.create({
   radiusValue: { ...font.semibold, fontSize: 14, color: colors.marker },
   radiusScale: { flexDirection: 'row', justifyContent: 'space-between', marginTop: -4 },
   radiusScaleText: { ...font.regular, fontSize: 12, color: colors.inkSoft },
+
+  // Who can see this: stacked choices
+  choiceList: {
+    padding: 4,
+    gap: 4,
+    borderRadius: RADIUS,
+    backgroundColor: colors.background,
+  },
+  choice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderRadius: 9,
+  },
+  choiceActive: {
+    backgroundColor: colors.surface,
+    boxShadow: '0 1px 3px rgba(17, 24, 39, 0.12)',
+  },
+  choiceBody: { flex: 1, gap: 2 },
+  choiceLabel: { ...font.medium, fontSize: 15, color: colors.inkMid },
+  choiceLabelActive: { ...font.semibold, color: colors.ink },
+  choiceDetail: { ...font.regular, fontSize: 12, lineHeight: 16, color: colors.inkSoft },
 
   // Visibility
   visibilityHint: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: -6 },
