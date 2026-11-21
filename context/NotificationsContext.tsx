@@ -18,6 +18,7 @@ import { registerForPushAsync, unregisterPushAsync } from '../lib/pushNotificati
 import { CHAT_MESSAGE_TYPE, markChatRead as markChatReadInDb } from '../lib/messages'
 
 type NotificationsContextType = {
+  // Everything except chat messages, which only show on the Messages page.
   notifications: AppNotification[]
   loading: boolean
   loadError: string | null
@@ -174,9 +175,12 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  // Chat messages aren't in the notification list, so "read all" leaves them
+  // for the Messages page (markAllNotificationsRead skips them too).
   const markAllRead = async () => {
     const now = new Date()
-    setNotifications((previous) => previous.map((n) => n.readAt ? n : { ...n, readAt: now }))
+    setNotifications((previous) => previous.map((n) =>
+      n.readAt || n.type === CHAT_MESSAGE_TYPE ? n : { ...n, readAt: now }))
     try {
       await markAllNotificationsRead()
     } catch (error) {
@@ -185,13 +189,16 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  const unreadCount = notifications.filter((n) => !n.readAt).length
+  // AI Use: Split with Claude on 2026-11-21 so a message is counted once, on
+  // the Messages row, instead of on both Messages and Notifications.
+  const feed = notifications.filter((n) => n.type !== CHAT_MESSAGE_TYPE)
+  const unreadCount = feed.filter((n) => !n.readAt).length
   const unreadMessages = notifications.filter((n) => n.type === CHAT_MESSAGE_TYPE && !n.readAt).length
 
   return (
     <NotificationsContext.Provider
       value={{
-        notifications,
+        notifications: feed,
         loading,
         loadError,
         unreadCount,

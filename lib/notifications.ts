@@ -96,8 +96,11 @@ export async function markNotificationRead(id: string) {
 }
 
 // RLS limits this to the signed-in user's notifications.
+// Chat messages are skipped: they only show on the Messages page, and are
+// read by opening the chat. (Updated with Claude on 2026-11-21.)
 export async function markAllNotificationsRead() {
   const { error } = await supabase.from('notifications')
     .update({ read_at: new Date().toISOString() }).is('read_at', null)
+    .neq('type', 'chat_message')
   if (error) throw error
 }

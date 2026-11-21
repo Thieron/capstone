@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons'
 import ScreenHeader, { useHeaderScroll } from '../components/ScreenHeader'
 import { useReports } from '../context/ReportsContext'
 import { useNotifications } from '../context/NotificationsContext'
-import { CHAT_MESSAGE_TYPE, fetchConversations, type Conversation } from '../lib/messages'
+import { fetchConversations, type Conversation } from '../lib/messages'
 import { reportError } from '../lib/reports'
 import { tapLight } from '../lib/haptics'
 import { colors, layout, shadow } from '../theme/colors'
@@ -46,7 +46,7 @@ const Messages = () => {
     // No history after a web refresh or deep link, so default back to home.
     const goBack = () => (router.canGoBack() ? router.back() : router.replace('/home'))
     const { userId } = useReports()
-    const { notifications, unreadMessages } = useNotifications()
+    const { unreadMessages } = useNotifications()
     const { scrolled, scrollProps } = useHeaderScroll()
 
     const [conversations, setConversations] = useState<Conversation[]>([])
@@ -86,11 +86,11 @@ const Messages = () => {
         }, [load]),
     )
 
-    // A new message notification, or a chat being read, changes this list.
-    const latestChat = notifications.find((n) => n.type === CHAT_MESSAGE_TYPE)?.id
+    // A new message (count goes up) or a chat being read (count goes down)
+    // changes this list, so reload when the unread count moves.
     useEffect(() => {
         void load()
-    }, [latestChat, unreadMessages, load])
+    }, [unreadMessages, load])
 
     const onPullRefresh = async () => {
         setRefreshing(true)
