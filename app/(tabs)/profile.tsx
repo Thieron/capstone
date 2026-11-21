@@ -31,6 +31,7 @@ import { useLocationAccess } from '../../context/LocationContext'
 import NavDrawer from '../../components/NavDrawer'
 import ScreenHeader, { HeaderButton, useHeaderScroll } from '../../components/ScreenHeader'
 import FriendsSection from '../../components/FriendsSection'
+import { PUSH_LEVELS, fetchPushLevel, savePushLevel, type PushLevel } from '../../lib/notificationSettings'
 
 // Profile page. Sprint 1 deliverable, editable display name and picture.
 // Sign out logic carried over from Hanzhe's home screen implementation.
@@ -40,6 +41,8 @@ import FriendsSection from '../../components/FriendsSection'
 // Claude on 2026-11-14; see components/FriendsSection.tsx.
 // Search radius row removed with Claude on 2026-11-20: the radius is now picked
 // per report with the slider on the Report screen.
+// Notifications setting (All on / Messages only / All off) added with Claude on
+// 2026-11-21; see lib/notificationSettings.ts.
 const Profile = () => {
   const router = useRouter()
   const { guest } = useLocalSearchParams<{ guest?: string }>()
@@ -152,6 +155,47 @@ const Profile = () => {
       showToast(error instanceof Error ? error.message : 'Could not save your name')
     } finally {
       setSavingName(false)
+    }
+  }
+
+  // Which notifications reach this phone. Saved to the account and checked by
+  // the database before each push, so it applies on every device.
+  const [pushLevel, setPushLevel] = useState<PushLevel>('all')
+  const [savingPushLevel, setSavingPushLevel] = useState(false)
+
+  useEffect(() => {
+    if (isGuest) {
+      setPushLevel('all')
+      return
+    }
+    let active = true
+    // If this fails, the switch keeps showing All on, which is the default.
+    fetchPushLevel()
+      .then((level) => { if (active) setPushLevel(level) })
+      .catch(() => { })
+    return () => { active = false }
+  }, [isGuest, userId])
+
+  const changePushLevel = async (next: PushLevel) => {
+    if (next === pushLevel || savingPushLevel) return
+    const previous = pushLevel
+    // Move the switch straight away; put it back if saving fails.
+    setPushLevel(next)
+    setSavingPushLevel(true)
+    try {
+      await savePushLevel(next)
+      showToast(
+        next === 'off'
+          ? 'Phone notifications off'
+          : next === 'messages'
+            ? 'Only messages will notify you'
+            : 'All notifications on'
+      )
+    } catch (error) {
+      setPushLevel(previous)
+      showToast(error instanceof Error ? error.message : 'Could not save that setting')
+    } finally {
+      setSavingPushLevel(false)
     }
   }
 
@@ -335,17 +379,46 @@ const Profile = () => {
           <Text style={styles.sectionHeading}>Settings</Text>
 
           <View style={styles.settingsCard}>
-            <View style={styles.settingRow}>
+            <View style={[styles.settingRow, styles.settingRowTight]}>
               <View style={styles.settingIcon}>
-                <Ionicons name="notifications-outline" size={17} color={colors.marker} />
+                <Ionicons
+                  name={pushLevel === 'off' ? 'notifications-off-outline' : 'notifications-outline'}
+                  size={17}
+                  color={colors.marker}
+                />
               </View>
               <View style={styles.settingBody}>
                 <Text style={styles.settingLabel}>Notifications</Text>
                 <Text style={styles.settingHint}>
-                  Join requests and messages show up in your feed.
+                  {isGuest
+                    ? 'Log in to get notifications on your phone.'
+                    : PUSH_LEVELS.find((level) => level.key === pushLevel)?.hint}
                 </Text>
               </View>
-              <Text style={styles.settingValue}>On</Text>
+            </View>
+            {/* Three choices, so a pill switch rather than an on/off toggle. */}
+            <View
+              style={[styles.levelSwitch, isGuest && styles.disabled]}
+              accessibilityRole="radiogroup"
+              accessibilityLabel="Phone notifications"
+            >
+              {PUSH_LEVELS.map((level) => {
+                const active = pushLevel === level.key
+                return (
+                  <TouchableOpacity
+                    key={level.key}
+                    style={[styles.levelOption, active && styles.levelOptionActive]}
+                    disabled={isGuest || savingPushLevel}
+                    onPress={() => void changePushLevel(level.key)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: active, disabled: isGuest || savingPushLevel }}
+                  >
+                    <Text style={[styles.levelText, active && styles.levelTextActive]} numberOfLines={1}>
+                      {level.label}
+                    </Text>
+                  </TouchableOpacity>
+                )
+              })}
             </View>
 
             <View style={styles.divider} />
@@ -592,6 +665,30 @@ const styles = StyleSheet.create({
   settingSignOut: { ...font.semibold, fontSize: 14, color: colors.alert },
   settingSignIn: { ...font.semibold, fontSize: 14, color: colors.marker },
   divider: { height: 1, backgroundColor: colors.border },
+  // Notifications setting: the pill switch sits under its row.
+  settingRowTight: { paddingBottom: 10 },
+  levelSwitch: {
+    flexDirection: 'row',
+    padding: 3,
+    gap: 3,
+    borderRadius: 10,
+    backgroundColor: colors.background,
+    marginBottom: 14,
+  },
+  levelOption: {
+    flex: 1,
+    height: 34,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  levelOptionActive: {
+    backgroundColor: colors.surface,
+    boxShadow: '0 1px 3px rgba(17, 24, 39, 0.12)',
+  },
+  levelText: { ...font.medium, fontSize: 13, color: colors.inkMid },
+  levelTextActive: { ...font.semibold, color: colors.ink },
   note: { ...font.regular, fontSize: 12, color: colors.inkSoft, marginTop: 12, lineHeight: 18 },
   disabled: { opacity: 0.5 },
   locationError: { color: colors.alert, marginTop: 0, marginBottom: 10 },
