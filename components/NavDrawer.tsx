@@ -29,16 +29,16 @@ type Link = {
   icon: keyof typeof Ionicons.glyphMap
 }
 
-// Every destination, labelled. The bottom tabs carry the same routes as icons
-// only, so this is where the names live.
+// Only the places the bottom tab bar doesn't already reach. Feed, Map, Report,
+// My reports and Profile are tabs, so listing them here too was repetition.
+// Ranks stays: its tab is hidden and it otherwise only opens from Profile.
+// AI Use: Trimmed with Claude on 2026-11-21, which also added Messages
+// (app/messages.tsx) and folded Notifications into this list.
 const LINKS: Link[] = [
+  { href: '/notifications', label: 'Notifications', icon: 'notifications' },
+  { href: '/messages', label: 'Messages', icon: 'chatbubbles' },
   { href: '/favorites', label: 'Favorites', icon: 'heart' },
-  { href: '/home', label: 'Feed', icon: 'list' },
-  { href: '/map', label: 'Map', icon: 'map' },
-  { href: '/report', label: 'Report an item', icon: 'add-circle' },
-  { href: '/mine', label: 'My reports', icon: 'folder-open' },
   { href: '/leaderboard', label: 'Ranks', icon: 'trophy' },
-  { href: '/profile', label: 'Profile', icon: 'person' },
 ]
 
 const NavDrawer = ({ visible, onClose }: Props) => {
@@ -55,7 +55,12 @@ const NavDrawer = ({ visible, onClose }: Props) => {
   // a tablet or a wide web window.
   const panelWidth = Math.min(Math.round(width * 0.76), 340)
 
-  const { unreadCount } = useNotifications()
+  const { unreadCount, unreadMessages } = useNotifications()
+  // Rows that carry an unread count.
+  const unreadFor: Record<string, number> = {
+    '/notifications': unreadCount,
+    '/messages': unreadMessages,
+  }
   const [name, setName] = useState<string | null>(null)
   const [signingOut, setSigningOut] = useState(false)
 
@@ -75,8 +80,6 @@ const NavDrawer = ({ visible, onClose }: Props) => {
       subscription.unsubscribe()
     }
   }, [])
-
-  const notificationsActive = pathname === '/notifications'
 
   const go = (href: string) => {
     tapLight()
@@ -127,39 +130,9 @@ const NavDrawer = ({ visible, onClose }: Props) => {
         </View>
 
         <View style={styles.body}>
-          <TouchableOpacity
-            style={styles.row}
-            onPress={() => go('/notifications')}
-            accessibilityRole="button"
-            accessibilityState={{ selected: notificationsActive }}
-            accessibilityLabel={
-              unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'
-            }
-          >
-            <Ionicons
-              name="notifications"
-              size={20}
-              color={notificationsActive ? colors.marker : colors.inkMid}
-            />
-            <Text
-              style={[styles.rowText, notificationsActive && styles.rowTextActive]}
-              numberOfLines={1}
-            >
-              Notifications
-            </Text>
-            {/* An unread count says more than the dot, so it wins when both
-                would apply. */}
-            {unreadCount > 0 ? (
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>{unreadCount > 99 ? '99+' : unreadCount}</Text>
-              </View>
-            ) : notificationsActive ? (
-              <View style={styles.dot} />
-            ) : null}
-          </TouchableOpacity>
-
           {LINKS.map((link) => {
             const active = pathname === link.href
+            const unread = unreadFor[link.href] ?? 0
             return (
               <TouchableOpacity
                 key={link.href}
@@ -167,6 +140,7 @@ const NavDrawer = ({ visible, onClose }: Props) => {
                 onPress={() => go(link.href)}
                 accessibilityRole="button"
                 accessibilityState={{ selected: active }}
+                accessibilityLabel={unread > 0 ? `${link.label}, ${unread} unread` : link.label}
               >
                 <Ionicons
                   name={link.icon}
@@ -176,7 +150,15 @@ const NavDrawer = ({ visible, onClose }: Props) => {
                 <Text style={[styles.rowText, active && styles.rowTextActive]} numberOfLines={1}>
                   {link.label}
                 </Text>
-                {active ? <View style={styles.dot} /> : null}
+                {/* An unread count says more than the dot, so it wins when both
+                    would apply. */}
+                {unread > 0 ? (
+                  <View style={styles.badge}>
+                    <Text style={styles.badgeText}>{unread > 99 ? '99+' : unread}</Text>
+                  </View>
+                ) : active ? (
+                  <View style={styles.dot} />
+                ) : null}
               </TouchableOpacity>
             )
           })}

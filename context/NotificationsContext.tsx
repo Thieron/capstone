@@ -3,6 +3,7 @@
 // AI Use: Generated with Claude on 2026-10-24
 // Prompt: create the notifications context that loads the user's notifications and provides the unread count basing it off of ReportsContext
 import { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from 'react'
+import { usePathname } from 'expo-router'
 import { supabase } from '../lib/supabase'
 import { reportError } from '../lib/reports'
 import {
@@ -14,15 +15,20 @@ import {
   toNotification,
 } from '../lib/notifications'
 import { registerForPushAsync, unregisterPushAsync } from '../lib/pushNotifications'
+import { CHAT_MESSAGE_TYPE, markChatRead as markChatReadInDb } from '../lib/messages'
 
 type NotificationsContextType = {
   notifications: AppNotification[]
   loading: boolean
   loadError: string | null
   unreadCount: number
+  // Unread chat messages only, for the Messages row in the drawer.
+  unreadMessages: number
   refreshNotifications: () => Promise<void>
   markRead: (id: string) => Promise<void>
   markAllRead: () => Promise<void>
+  // Marks one conversation's message notifications read (by search request id).
+  markChatRead: (requestId: string) => Promise<void>
   // Call before signing out so this device stops getting the old account's pushes.
   unregisterPush: () => Promise<void>
 }
@@ -79,6 +85,34 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     }
   }, [refreshNotifications])
 
+  // Source / AI Citation
+  // Reading a chat clears its notifications, so nobody has to press Clear
+  // AI Use: Generated with Claude on 2026-11-21
+  // Prompt: make it so if you look at the msg on the app it clears the notification and you dont have to hit clear notification
+  // Never throws: a failed mark-read must not get in the way of the chat itself.
+  const markChatRead = useCallback(async (requestId: string) => {
+    try {
+      const ids = new Set(await markChatReadInDb(requestId))
+      if (ids.size === 0) return
+      // Drop the badge straight away; the UPDATE subscription below confirms it.
+      const now = new Date()
+      setNotifications((previous) => previous.map((n) => ids.has(n.id) && !n.readAt ? { ...n, readAt: now } : n))
+    } catch (error) {
+      console.warn('Could not mark chat read:', reportError(error))
+    }
+  }, [])
+
+  // Whatever chat is on screen (app/chat/[id], id = search request) is being
+  // read. Watching the route here means every way into a chat counts: the
+  // Messages page, a notification, a push, or the report's Message button.
+  const pathname = usePathname()
+  const openChat = pathname.match(/^\/chat\/([^/?#]+)/)?.[1] ?? null
+  const openChatRef = useRef<string | null>(null)
+  openChatRef.current = openChat
+  useEffect(() => {
+    if (userId && openChat) void markChatRead(openChat)
+  }, [userId, openChat, markChatRead])
+
   // Live updates: new notifications appear without refreshing, and reads on another device sync here.
   useEffect(() => {
     if (!userId) return
@@ -90,6 +124,12 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         (payload) => {
           const added = toNotification(payload.new as NotificationRow)
           setNotifications((previous) => [added, ...previous.filter((n) => n.id !== added.id)])
+          // A message arriving in the chat you're looking at is read already.
+          // mark_chat_read only touches that conversation, so a message from
+          // someone else stays unread.
+          if (added.type === CHAT_MESSAGE_TYPE && !added.readAt && openChatRef.current) {
+            void markChatRead(openChatRef.current)
+          }
         }
       )
       .on(
@@ -102,7 +142,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       )
       .subscribe()
     return () => { void supabase.removeChannel(channel) }
-  }, [userId])
+  }, [userId, markChatRead])
 
   // Source / AI Citation
   // Registers this device for push notifications whenever a user signs in
@@ -146,6 +186,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   }
 
   const unreadCount = notifications.filter((n) => !n.readAt).length
+  const unreadMessages = notifications.filter((n) => n.type === CHAT_MESSAGE_TYPE && !n.readAt).length
 
   return (
     <NotificationsContext.Provider
@@ -154,9 +195,11 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         loading,
         loadError,
         unreadCount,
+        unreadMessages,
         refreshNotifications,
         markRead,
         markAllRead,
+        markChatRead,
         unregisterPush,
       }}
     >
