@@ -5,6 +5,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { supabase } from '../../lib/supabase'
 import { ChatMessage, mergeMessages } from '../../lib/chat'
+import { fetchChatThread, type ThreadSearch } from '../../lib/messages'
 import { reportError } from '../../lib/reports'
 import { useReports } from '../../context/ReportsContext'
 import { colors } from '../../theme/colors'
@@ -12,6 +13,15 @@ import { font } from '../../theme/type'
 
 type Partner = { name: string; avatar_url: string | null; report_id: string; report_title: string }
 type Draft = { clientId: string; body: string }
+
+// Source / AI Citation
+// One conversation per person: the messages from every search two people share
+// load here as one timeline, with an "About: <item>" label wherever it moves to
+// another item. Messages are still saved per search (new ones under the search
+// this chat was opened from), so each keeps a record of the item it was about.
+// AI Use: Generated with Claude on 2026-11-21
+// Prompt: if they join 2x searches same owner they have 2 msgs between them, compress it so if
+// already have a chat you no longer have one; keep the msgs as proof
 
 export default function Chat() {
   const { id } = useLocalSearchParams<{ id: string }>()
@@ -32,6 +42,11 @@ function Conversation({ requestId, userId }: { requestId: string; userId: string
   const [connected, setConnected] = useState(false)
   const [avatarFailed, setAvatarFailed] = useState(false)
   const [reload, setReload] = useState(0)
+  // Every search shared with this person, oldest first. Empty until loaded.
+  const [thread, setThread] = useState<ThreadSearch[]>([])
+  // The search requests whose messages belong in this thread. Starts with this
+  // one so live messages show before the thread has loaded.
+  const threadIds = useRef<Set<string>>(new Set([requestId]))
   const list = useRef<FlatList<ChatMessage>>(null)
   const nearBottom = useRef(true)
   const busy = useRef(false)
@@ -54,12 +69,24 @@ function Conversation({ requestId, userId }: { requestId: string; userId: string
           if (active) { setPartner(null); setMessages([]) }
           throw new Error('This conversation is available only to participants of an approved request.')
         }
+        // Every search shared with this person, so they read as one conversation.
+        // If that lookup fails, this chat still works on its own search.
+        let searches: ThreadSearch[] = []
+        try {
+          searches = await fetchChatThread(requestId)
+        } catch (threadError) {
+          console.warn('Could not load the rest of this conversation:', reportError(threadError))
+        }
+        const ids = searches.some((s) => s.requestId === requestId)
+          ? searches.map((s) => s.requestId)
+          : [requestId]
+        threadIds.current = new Set(ids)
         // Page through saved history, including messages missed during disconnection.
         let offset = 0
         const history: ChatMessage[] = []
         while (active) {
           const { data, error: readError } = await supabase.from('chat_messages').select('*')
-            .eq('request_id', requestId).order('created_at').order('id').range(offset, offset + 199)
+            .in('request_id', ids).order('created_at').order('id').range(offset, offset + 199)
           if (readError) throw readError
           history.push(...(data ?? []))
           if (!data || data.length < 200) break
@@ -67,6 +94,7 @@ function Conversation({ requestId, userId }: { requestId: string; userId: string
         }
         if (active) {
           setPartner(people[0])
+          setThread(searches)
           setMessages((previous) => mergeMessages(previous, history))
           setError(null)
         }
@@ -79,8 +107,15 @@ function Conversation({ requestId, userId }: { requestId: string; userId: string
     }
     void sync()
     const channel = userId ? supabase.channel(`chat:${requestId}:${userId}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages', filter: `request_id=eq.${requestId}` },
-        (payload) => { if (active) setMessages((previous) => mergeMessages(previous, [payload.new as ChatMessage])) })
+      // No per-search filter: the thread spans several searches. Row-level
+      // security only delivers chats you're in, and this keeps just this thread's.
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages' },
+        (payload) => {
+          const added = payload.new as ChatMessage
+          if (active && threadIds.current.has(added.request_id)) {
+            setMessages((previous) => mergeMessages(previous, [added]))
+          }
+        })
       .subscribe((status) => {
         if (!active) return
         setConnected(status === 'SUBSCRIBED')
@@ -128,6 +163,12 @@ function Conversation({ requestId, userId }: { requestId: string; userId: string
     }
   }
 
+  // With more than one shared search, label where the chat moves between items.
+  const titles = new Map(thread.map((s) => [s.requestId, s.reportTitle]))
+  const multiple = thread.length > 1
+  // New messages are saved under the search this chat was opened from.
+  const currentTitle = titles.get(requestId) ?? partner?.report_title
+
   return (
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
@@ -141,7 +182,10 @@ function Conversation({ requestId, userId }: { requestId: string; userId: string
           <View style={styles.flex}>
             <Text style={styles.name} numberOfLines={1}>{partner?.name || 'Search conversation'}</Text>
             {partner ? <TouchableOpacity onPress={() => router.push(`/item/${partner.report_id}`)}>
-              <Text style={styles.subtitle} numberOfLines={1}>{partner.report_title}</Text>
+              <Text style={styles.subtitle} numberOfLines={1}>
+                {partner.report_title}
+                {multiple ? ` · +${thread.length - 1} more ${thread.length === 2 ? 'search' : 'searches'}` : ''}
+              </Text>
             </TouchableOpacity> : null}
           </View>
         </View>
@@ -160,8 +204,15 @@ function Conversation({ requestId, userId }: { requestId: string; userId: string
             const mine = item.sender_id === userId
             const date = new Date(item.created_at)
             const showDate = index === 0 || date.toDateString() !== new Date(messages[index - 1].created_at).toDateString()
+            // Which item this part of the conversation is about.
+            const showTopic = multiple && (index === 0 || item.request_id !== messages[index - 1].request_id)
+            const topic = titles.get(item.request_id)
             return <View>
               {showDate ? <Text style={styles.date}>{date.toLocaleDateString()}</Text> : null}
+              {showTopic && topic ? <View style={styles.topic} accessibilityRole="header">
+                <Ionicons name="pricetag-outline" size={12} color={colors.inkMid} />
+                <Text style={styles.topicText} numberOfLines={1}>About: {topic}</Text>
+              </View> : null}
               <View style={[styles.bubble, mine ? styles.sent : styles.received]}>
                 <Text selectable style={[styles.body, mine && styles.sentText]}>{item.body}</Text>
                 <Text style={[styles.time, mine && styles.sentText]}>{date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</Text>
@@ -172,7 +223,9 @@ function Conversation({ requestId, userId }: { requestId: string; userId: string
           <Text style={styles.error}>{sending ? 'Retrying…' : 'Message not confirmed. Tap to retry.'}</Text>
         </TouchableOpacity> : null}
         <View style={styles.composer}>
-          <TextInput accessibilityLabel="Message" placeholder="Type a message…" multiline maxLength={4000}
+          <TextInput accessibilityLabel="Message"
+            placeholder={multiple && currentTitle ? `Message about ${currentTitle}…` : 'Type a message…'}
+            multiline maxLength={4000}
             editable={!!partner && !sending && !failed} value={text} onChangeText={setText} style={styles.input} />
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="Send message"
             disabled={!partner || !text.trim() || sending || !!failed} onPress={() => void send()}
@@ -195,6 +248,12 @@ const styles = StyleSheet.create({
   notice: { ...font.regular, fontSize: 12, color: colors.inkSoft, textAlign: 'center', padding: 6 },
   history: { padding: 16, paddingBottom: 24 }, empty: { ...font.regular, color: colors.inkSoft, textAlign: 'center', marginTop: 32 },
   date: { ...font.regular, fontSize: 11, color: colors.inkSoft, textAlign: 'center', marginVertical: 14 },
+  // "About: <item>" where the conversation moves to another shared search.
+  topic: {
+    flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'center', maxWidth: '90%',
+    backgroundColor: colors.markerSoft, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, marginVertical: 10,
+  },
+  topicText: { ...font.semibold, fontSize: 11, color: colors.inkMid },
   bubble: { maxWidth: '83%', padding: 12, borderRadius: 16, marginBottom: 8 },
   sent: { alignSelf: 'flex-end', backgroundColor: colors.ink, borderBottomRightRadius: 4 },
   received: { alignSelf: 'flex-start', backgroundColor: colors.surface, borderBottomLeftRadius: 4 },

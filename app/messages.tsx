@@ -164,8 +164,7 @@ const Messages = () => {
                             </Text>
                             <Text style={[styles.time, unread && styles.timeUnread]}>{when(c.lastAt)}</Text>
                         </View>
-                        {/* Which item the chat is about, and whose it is, so two threads
-                with the same person still read differently. */}
+                        {/* The item most recently talked about, and whose it is. */}
                         <View style={styles.itemLine}>
                             <Ionicons
                                 name={c.isOwner ? 'person-outline' : 'search-outline'}
@@ -176,6 +175,10 @@ const Messages = () => {
                                 {c.isOwner ? 'Your item: ' : 'Helping find: '}
                                 {c.reportTitle}
                                 {status ? ` · ${status}` : ''}
+                                {/* One thread per person, so say when it covers more searches. */}
+                                {c.searchCount > 1
+                                    ? ` · +${c.searchCount - 1} more ${c.searchCount === 2 ? 'search' : 'searches'}`
+                                    : ''}
                             </Text>
                         </View>
                         <View style={styles.previewLine}>

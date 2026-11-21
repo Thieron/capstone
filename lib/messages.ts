@@ -24,6 +24,8 @@ export type ConversationRow = {
     last_sender_id: string | null
     last_at: string
     unread_count: number
+    // How many searches you share with this person (one thread covers them all).
+    search_count: number
 }
 
 export type Conversation = ReturnType<typeof toConversation>
@@ -45,7 +47,43 @@ export function toConversation(row: ConversationRow) {
         lastSenderId: row.last_sender_id,
         lastAt: new Date(row.last_at),
         unreadCount: row.unread_count ?? 0,
+        searchCount: row.search_count ?? 1,
     }
+}
+
+// Source / AI Citation
+// One conversation per person: every search two people share shows as a single
+// thread. Messages stay stored per search, so each one keeps the item it was about.
+// AI Use: Generated with Claude on 2026-11-21
+// Prompt: if they join 2x searches same owner they have 2 msgs between them, compress it into one
+export type ThreadSearchRow = {
+    request_id: string
+    report_id: string
+    report_title: string
+    report_status: 'active' | 'ready_for_pickup' | 'resolved'
+    i_own_report: boolean
+    joined_at: string
+}
+
+export type ThreadSearch = ReturnType<typeof toThreadSearch>
+
+export function toThreadSearch(row: ThreadSearchRow) {
+    return {
+        requestId: row.request_id,
+        reportId: row.report_id,
+        reportTitle: row.report_title,
+        reportStatus: row.report_status,
+        iOwnReport: row.i_own_report,
+        joinedAt: new Date(row.joined_at),
+    }
+}
+
+// Every search the two people in this chat share, oldest first. The chat
+// screen loads messages for all of them so they read as one conversation.
+export async function fetchChatThread(requestId: string) {
+    const { data, error } = await supabase.rpc('chat_thread', { p_request_id: requestId })
+    if (error) throw error
+    return ((data ?? []) as ThreadSearchRow[]).map(toThreadSearch)
 }
 
 // Newest activity first, including searches that have ended.
