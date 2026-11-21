@@ -116,12 +116,14 @@ export default function CampusMap({
             />
 
             {/* Soft orange wash, no hard outline. The zone is context for the
-                pin sitting on it, so it should not compete with it. */}
+                pin sitting on it, so it should not compete with it.
+                Each zone uses its own report's radius; radiusMeters is only
+                the fallback. Updated with Claude on 2026-11-20. */}
             {pins.map((pin) => (
                 <Circle
                     key={`zone-${pin.id}`}
                     center={[pin.latitude, pin.longitude]}
-                    radius={radiusMeters}
+                    radius={pin.radius ?? radiusMeters}
                     pathOptions={{
                         color: MAP_COLORS.zoneStroke,
                         weight: 1,
@@ -148,7 +150,8 @@ export default function CampusMap({
             {onMapPress ? <ClickToPlace onMapPress={onMapPress} /> : null}
 
             {/* Navy rather than orange: this is the pin you are placing, not
-                one of the reports already on the map. */}
+                one of the reports already on the map. Its circle is
+                radiusMeters, which the Report screen sets from its slider. */}
             {selected ? (
                 <>
                     <Circle

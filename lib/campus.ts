@@ -15,6 +15,8 @@ export const UVA_BOUNDS = {
 
 export const MIN_ZOOM = 13; // can't zoom out past Central Grounds
 export const MAX_ZOOM = 19;
+// Fallback only. Each report now saves its own radius (search_radius_m, picked
+// with the Report screen slider; limits in lib/searchRadius.ts).
 export const SEARCH_RADIUS_M = 150;
 
 export type MapPin = {
@@ -23,6 +25,8 @@ export type MapPin = {
     subtitle?: string;
     latitude: number;
     longitude: number;
+    // This pin's search zone in meters. Added with Claude on 2026-11-20.
+    radius?: number;
 };
 
 export type Coordinate = { latitude: number; longitude: number };

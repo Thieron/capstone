@@ -21,6 +21,7 @@ import ScreenHeader, { HeaderButton } from '../../components/ScreenHeader'
 import { useReports } from '../../context/ReportsContext'
 import * as Location from 'expo-location'
 import { SEARCH_RADIUS_M, type Coordinate, type MapPin } from '../../lib/campus'
+import { formatRadius } from '../../lib/searchRadius'
 import { useToast } from '../../context/ToastContext'
 import { colors, layout, shadow } from '../../theme/colors'
 import { font } from '../../theme/type'
@@ -29,6 +30,9 @@ import { tapLight, tapWarning } from '../../lib/haptics'
 // The map is the screen, not a card on it. The list of pinned reports rides
 // over it in a sheet, which is the pattern the UI kit uses and the reason the
 // old boxed map felt disconnected from the list underneath it.
+
+// AI Use: Updated with Claude on 2026-11-20 so each search zone's circle uses
+// the radius picked for that report, instead of one fixed radius for all.
 
 // How much of the sheet stays on screen when it is collapsed.
 const PEEK = 232
@@ -174,9 +178,21 @@ const MapScreen = () => {
         subtitle: report.location || undefined,
         latitude: report.latitude,
         longitude: report.longitude,
+        radius: report.searchRadius,
       }]
       : []
   )
+
+  // Searches no longer share one radius, so the chip sums up the circles on
+  // the map: one value if they all match, otherwise the smallest to largest.
+  const radii = pins.map((pin) => pin.radius ?? SEARCH_RADIUS_M)
+  const smallest = Math.min(...radii)
+  const largest = Math.max(...radii)
+  const radiusLabel = pins.length === 0
+    ? null
+    : smallest === largest
+      ? `Search radius ${formatRadius(smallest)}`
+      : `Search radius ${smallest}–${formatRadius(largest)}`
 
   // The app had no search anywhere. The sheet is where someone is already
   // looking for a specific item, so it starts here.
@@ -208,9 +224,11 @@ const MapScreen = () => {
           recenterKey={recenterKey}
         />
 
-        <View style={styles.radiusChip} pointerEvents="none">
-          <Text style={styles.radiusChipText}>Search radius {SEARCH_RADIUS_M}m</Text>
-        </View>
+        {radiusLabel ? (
+          <View style={styles.radiusChip} pointerEvents="none">
+            <Text style={styles.radiusChipText}>{radiusLabel}</Text>
+          </View>
+        ) : null}
 
         {/* Rides on the lip of the sheet, where the kit puts it. The sheet
             animates from `hidden` down to 0, so subtracting `hidden` gives a
@@ -320,7 +338,7 @@ const MapScreen = () => {
                       <Text style={styles.pinRowTitle} numberOfLines={1}>{report.title}</Text>
                       <Text style={styles.pinRowMeta} numberOfLines={1}>
                         {report.building?.trim() || report.location || 'No location given'}
-                        {unplotted ? ' · no pin dropped' : ''}
+                        {unplotted ? ' · no pin dropped' : ` · ${formatRadius(report.searchRadius)} radius`}
                       </Text>
                     </View>
                     <Ionicons name="chevron-forward" size={16} color={colors.inkSoft} />

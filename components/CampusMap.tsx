@@ -89,11 +89,13 @@ export default function CampusMap({
             showsUserLocation={false}
             toolbarEnabled={false}
         >
+            {/* Each zone uses its own report's radius; radiusMeters is only
+                the fallback. Updated with Claude on 2026-11-20. */}
             {pins.map((pin) => (
                 <Circle
                     key={`zone-${pin.id}`}
                     center={{ latitude: pin.latitude, longitude: pin.longitude }}
-                    radius={radiusMeters}
+                    radius={pin.radius ?? radiusMeters}
                     strokeColor={MAP_COLORS.zoneStroke}
                     fillColor={MAP_COLORS.zoneFill}
                     strokeWidth={1}
@@ -118,7 +120,8 @@ export default function CampusMap({
             ))}
 
             {/* Navy rather than orange: this is the pin you are placing, not
-                one of the reports already on the map. */}
+                one of the reports already on the map. Its circle is
+                radiusMeters, which the Report screen sets from its slider. */}
             {selected ? (
                 <>
                     <Circle

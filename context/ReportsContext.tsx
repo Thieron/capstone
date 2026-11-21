@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, Re
 import { toSearchRequest } from '../lib/searchRequests'
 import { supabase } from '../lib/supabase'
 import { reportError, toReport, uploadReportPhoto, type ReportRow } from '../lib/reports'
+import { SEARCH_RADIUS, clampRadius } from '../lib/searchRadius'
 
 export type Report = {
   returnLocation: string | null
@@ -21,6 +22,8 @@ export type Report = {
   createdAt: Date
   expiresAt: Date
   status: 'active' | 'ready_for_pickup' | 'resolved'
+  /** Meters around the pin that get notified (search_radius_m). */
+  searchRadius: number
 }
 
 export type JoinRequest = {
@@ -44,6 +47,8 @@ type NewReportInput = {
   room?: string | null
   imageUri: string | null
   visibility?: 'public' | 'friends'
+  /** Meters around the pin; snapped to 50-200 in steps of 25 (lib/searchRadius.ts). */
+  searchRadius?: number
 }
 
 type ReportsContextType = {
@@ -216,6 +221,8 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
         // 'friends' hides the report from non-friends via row-level security
         // (supabase/migrations/20261114231500_friends_only_reports.sql).
         visibility: input.visibility ?? 'public',
+        // Chosen with the slider on the Report screen. Added with Claude on 2026-11-20.
+        search_radius_m: clampRadius(input.searchRadius ?? SEARCH_RADIUS.default),
       }).select().single()
       if (error) throw error
       if (owner === currentUser.current) {

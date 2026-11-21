@@ -40,6 +40,8 @@ import { knownBuildings, suggestBuildings } from '../../lib/hotspots'
 import NavDrawer from '../../components/NavDrawer'
 import ScreenHeader, { HeaderButton, useHeaderScroll } from '../../components/ScreenHeader'
 import { useFriends } from '../../lib/friends'
+import Slider from '../../components/Slider'
+import { SEARCH_RADIUS, formatRadius } from '../../lib/searchRadius'
 
 // AI Citation
 // Description: Lost item report creation screen
@@ -52,6 +54,8 @@ import { useFriends } from '../../lib/friends'
 // photo last, inline field errors, and a sticky Post button.
 // Updated with Claude on 2026-11-14 to add an "Everyone / Friends only"
 // visibility choice (enforced by row-level security on lost_reports).
+// Updated with Claude on 2026-11-20 to add a search radius slider under the
+// map (50-200 m, saved per report; replaces the fixed radius in Settings).
 
 type IconName = ComponentProps<typeof Ionicons>['name']
 
@@ -208,6 +212,7 @@ const ReportScreen = () => {
   const [attempted, setAttempted] = useState(false)
   const { scrolled, scrollProps } = useHeaderScroll()
   const [visibility, setVisibility] = useState<Visibility>('public')
+  const [radius, setRadius] = useState<number>(SEARCH_RADIUS.default)
   const {
     friends,
     loaded: friendsLoaded,
@@ -306,6 +311,7 @@ const ReportScreen = () => {
     setImageUri(null)
     setImageBase64(null)
     setVisibility('public')
+    setRadius(SEARCH_RADIUS.default)
     setAttempted(false)
     setError('')
   }
@@ -353,6 +359,7 @@ const ReportScreen = () => {
         imageUri,
         imageBase64,
         visibility,
+        searchRadius: radius,
       })
 
       tapSuccess()
@@ -392,15 +399,20 @@ const ReportScreen = () => {
                 Where did you lose it?
               </Text>
               <Text style={styles.sectionSub}>
-                {visibility === 'friends'
-                  ? 'Only friends near your pin get notified.'
-                  : 'People near your pin get notified.'}
+                {visibility === 'friends' ? 'Only friends' : 'People'} within{' '}
+                {formatRadius(radius)} of your pin get notified.
               </Text>
             </View>
 
             <View style={styles.mapCard} pointerEvents={saving ? 'none' : 'auto'}>
               <View style={styles.map}>
-                <CampusMap pins={[]} selected={pin} onMapPress={(coord) => { tapLight(); setPin(coord) }} />
+                <CampusMap
+                  pins={[]}
+                  selected={pin}
+                  // The circle around the dropped pin grows and shrinks with the slider.
+                  radiusMeters={radius}
+                  onMapPress={(coord) => { tapLight(); setPin(coord) }}
+                />
               </View>
               <View style={styles.mapFooter}>
                 <Ionicons
@@ -424,6 +436,27 @@ const ReportScreen = () => {
               </View>
             </View>
 
+            <View style={styles.radiusBlock}>
+              <View style={styles.labelRow}>
+                <Text style={styles.label}>Search radius</Text>
+                <Text style={styles.radiusValue}>{formatRadius(radius)}</Text>
+              </View>
+              <Slider
+                value={radius}
+                min={SEARCH_RADIUS.min}
+                max={SEARCH_RADIUS.max}
+                step={SEARCH_RADIUS.step}
+                onChange={setRadius}
+                formatValue={formatRadius}
+                accessibilityLabel="Search radius"
+                disabled={saving}
+              />
+              <View style={styles.radiusScale}>
+                <Text style={styles.radiusScaleText}>Closer · {formatRadius(SEARCH_RADIUS.min)}</Text>
+                <Text style={styles.radiusScaleText}>{formatRadius(SEARCH_RADIUS.max)} · Wider</Text>
+              </View>
+            </View>
+
             <Segmented
               options={LOCATION_MODES}
               value={locationMode}
@@ -433,9 +466,9 @@ const ReportScreen = () => {
 
             {locationMode === 'area' ? (
               <Field
-              label="Describe the area"
-              hint="A landmark beats an address. People search on foot."
-            >
+                label="Describe the area"
+                hint="A landmark beats an address. People search on foot."
+              >
                 <Input
                   icon="location-outline"
                   editable={!saving}
@@ -792,6 +825,12 @@ const styles = StyleSheet.create({
   },
   segmentText: { ...font.medium, fontSize: 14, color: colors.inkMid },
   segmentTextActive: { ...font.semibold, color: colors.ink },
+
+  // Search radius
+  radiusBlock: { gap: 2 },
+  radiusValue: { ...font.semibold, fontSize: 14, color: colors.marker },
+  radiusScale: { flexDirection: 'row', justifyContent: 'space-between', marginTop: -4 },
+  radiusScaleText: { ...font.regular, fontSize: 12, color: colors.inkSoft },
 
   // Visibility
   visibilityHint: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: -6 },

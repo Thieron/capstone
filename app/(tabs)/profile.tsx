@@ -25,7 +25,6 @@ import TrustBadge from '../../components/TrustBadge'
 import { TRUST_LABEL, nextTier, trustForUser } from '../../lib/trust'
 import { badgesFor } from '../../lib/badges'
 import BadgeRow from '../../components/BadgeRow'
-import { SEARCH_RADIUS_M } from '../../lib/campus'
 import { colors, layout, shadow } from '../../theme/colors'
 import { font } from '../../theme/type'
 import { useLocationAccess } from '../../context/LocationContext'
@@ -39,6 +38,8 @@ import FriendsSection from '../../components/FriendsSection'
 // used by Instagram, X, and Discord.
 // AI Use: Friends section (friend code, add by code, friends list) added with
 // Claude on 2026-11-14; see components/FriendsSection.tsx.
+// Search radius row removed with Claude on 2026-11-20: the radius is now picked
+// per report with the slider on the Report screen.
 const Profile = () => {
   const router = useRouter()
   const { guest } = useLocalSearchParams<{ guest?: string }>()
@@ -387,23 +388,6 @@ const Profile = () => {
                 onValueChange={setShowDebug}
                 trackColor={{ true: colors.marker }}
               />
-            </View>
-
-            <View style={styles.divider} />
-
-            <View style={styles.settingRow}>
-              <View style={styles.settingIcon}>
-                <Ionicons name="resize-outline" size={17} color={colors.marker} />
-              </View>
-              <View style={styles.settingBody}>
-                <Text style={styles.settingLabel}>Search radius</Text>
-                <Text style={styles.settingHint}>
-                  How far a search zone reaches from the pin.
-                </Text>
-              </View>
-              {/* Read from the constant the map actually uses, so this stops
-                  being a number that can quietly go out of date. */}
-              <Text style={styles.settingValue}>{SEARCH_RADIUS_M}m</Text>
             </View>
           </View>
 
