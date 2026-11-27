@@ -43,6 +43,7 @@ import ScreenHeader, { HeaderButton, useHeaderScroll } from '../../components/Sc
 import { useFriends } from '../../lib/friends'
 import Slider from '../../components/Slider'
 import { SEARCH_RADIUS, formatRadius } from '../../lib/searchRadius'
+import { UVA_CENTER } from '../../lib/campus'
 import { clearDraft, loadDraft, saveDraft, worthSaving } from '../../lib/reportDraft'
 
 // AI Citation
@@ -306,6 +307,9 @@ const ReportScreen = () => {
   const [attempted, setAttempted] = useState(false)
   const [step, setStep] = useState(0)
   const [restored, setRestored] = useState(false)
+  // Bumped to pan the map back. A counter, so pressing it twice still works
+  // after panning away again.
+  const [recenterKey, setRecenterKey] = useState(0)
   // Nothing is written back until the first read has finished, so an empty
   // form on mount cannot overwrite a draft before it has been restored.
   const draftReady = useRef(false)
@@ -651,7 +655,22 @@ const ReportScreen = () => {
                 // The circle around the dropped pin grows and shrinks with the slider.
                 radiusMeters={radius}
                 onMapPress={(coord) => { tapLight(); setPin(coord) }}
+                // Back to the pin if there is one, otherwise back to Grounds.
+                recenterTo={pin ?? UVA_CENTER}
+                recenterZoom={pin ? 17 : 16}
+                recenterKey={recenterKey}
               />
+
+              {/* Panning away from Grounds left no way back except pinching.
+                  Same circular control the Map tab uses. */}
+              <TouchableOpacity
+                style={styles.mapRecenter}
+                onPress={() => { tapLight(); setRecenterKey((n) => n + 1) }}
+                accessibilityRole="button"
+                accessibilityLabel={pin ? 'Centre the map on your pin' : 'Centre the map on Grounds'}
+              >
+                <Ionicons name={pin ? 'locate' : 'school-outline'} size={19} color={colors.ink} />
+              </TouchableOpacity>
 
               {/* Floats on the map rather than sitting under it, so the map
                   keeps its full height. */}
@@ -1164,6 +1183,18 @@ const styles = StyleSheet.create({
     marginTop: -12,
     backgroundColor: colors.background,
     overflow: 'hidden',
+  },
+  mapRecenter: {
+    position: 'absolute',
+    right: 16,
+    bottom: 84,
+    zIndex: 1000,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   mapHintPill: {
     position: 'absolute',

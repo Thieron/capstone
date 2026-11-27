@@ -59,8 +59,14 @@ export type CampusMapProps = {
     // Where the viewer is, drawn as a dot. Null until located, or if the
     // permission prompt is declined.
     userLocation?: Coordinate | null;
-    // Bumped to pan the map to userLocation. A counter and not a boolean, so
-    // pressing locate a second time still recentres after a drag away.
+    // Somewhere to pan that is not the viewer. The Report screen uses it to
+    // get back to Grounds, or to the pin it dropped, without drawing a "you
+    // are here" dot that would be a lie. Falls back to userLocation.
+    recenterTo?: Coordinate | null;
+    // How close to zoom when recentring. Default 17.
+    recenterZoom?: number;
+    // Bumped to pan the map. A counter and not a boolean, so pressing the
+    // control a second time still recentres after a drag away.
     recenterKey?: number;
 };
 
