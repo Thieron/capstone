@@ -210,7 +210,7 @@ const MyReports = () => {
             <>
               <Text style={styles.sectionHeading}>Searching ({active.length})</Text>
               {active.map((report) => (
-                <SwipeRow key={report.id} actions={swipeActions(report, extendAction(report.id))}>
+                <SwipeRow key={report.id} bottomInset={10} actions={swipeActions(report, extendAction(report.id))}>
                 <ReportCard
                   report={report}
                   showStatus
@@ -241,7 +241,7 @@ const MyReports = () => {
 
           {ready.length > 0 ? <>
             <Text style={styles.sectionHeading}>Ready for pickup ({ready.length})</Text>
-            {ready.map((report) => <SwipeRow key={report.id} actions={swipeActions(report, reopenAction(report.id))}><ReportCard report={report} showStatus footer={<>
+            {ready.map((report) => <SwipeRow key={report.id} bottomInset={10} actions={swipeActions(report, reopenAction(report.id))}><ReportCard report={report} showStatus footer={<>
               <TouchableOpacity disabled={pending} style={[styles.action, styles.resolve]} onPress={() => update(report.id, false)}>
                 <Text style={styles.resolveText} numberOfLines={1}>Recovered</Text>
               </TouchableOpacity>
@@ -257,7 +257,7 @@ const MyReports = () => {
             {/* No Extend and no Reopen. A found item has no clock to extend
                 and no search to reopen; the only thing left is handing it
                 over. */}
-            {found.map((report) => <SwipeRow key={report.id} actions={swipeActions(report, null)}><ReportCard report={report} showStatus footer={<>
+            {found.map((report) => <SwipeRow key={report.id} bottomInset={10} actions={swipeActions(report, null)}><ReportCard report={report} showStatus footer={<>
               <TouchableOpacity disabled={pending} style={[styles.action, styles.resolve]} onPress={() => update(report.id, false, true)}>
                 <Text style={styles.resolveText} numberOfLines={1}>Returned</Text>
               </TouchableOpacity>
