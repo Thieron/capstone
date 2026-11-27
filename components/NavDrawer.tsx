@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   Alert,
+  Image,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -62,6 +63,7 @@ const NavDrawer = ({ visible, onClose }: Props) => {
     '/messages': unreadMessages,
   }
   const [name, setName] = useState<string | null>(null)
+  const [avatar, setAvatar] = useState<string | null>(null)
   const [signingOut, setSigningOut] = useState(false)
 
   // Same auth subscription the other screens use. null means signed out, which
@@ -74,6 +76,11 @@ const NavDrawer = ({ visible, onClose }: Props) => {
       const found = [user?.user_metadata?.full_name, user?.user_metadata?.name, user?.email]
         .find((value): value is string => typeof value === 'string' && value.trim().length > 0)
       setName(user ? (found?.trim() ?? 'User') : null)
+      // The drawer shows your own account, so avatar_url is readable straight
+      // off the session. Other people's avatars are not, which is why every
+      // other surface still draws an initial.
+      const stored = user?.user_metadata?.avatar_url
+      setAvatar(typeof stored === 'string' && stored.startsWith('https://') ? stored : null)
     })
     return () => {
       active = false
@@ -111,11 +118,15 @@ const NavDrawer = ({ visible, onClose }: Props) => {
             from the headers behind it. */}
         <View style={[styles.identity, { paddingTop: insets.top + 16 }]}>
           <View style={styles.identityTop}>
-            <View style={styles.avatar}>
-              <Text style={styles.avatarLetter}>
-                {(name ?? 'G').charAt(0).toUpperCase()}
-              </Text>
-            </View>
+            {avatar ? (
+              <Image source={{ uri: avatar }} style={styles.avatar} resizeMode="cover" />
+            ) : (
+              <View style={styles.avatar}>
+                <Text style={styles.avatarLetter}>
+                  {(name ?? 'G').charAt(0).toUpperCase()}
+                </Text>
+              </View>
+            )}
             <TouchableOpacity
               onPress={onClose}
               hitSlop={12}

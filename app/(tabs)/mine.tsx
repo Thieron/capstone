@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ComponentRef } from 'react'
 import { Modal, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -23,8 +23,10 @@ const MyReports = () => {
   useFocusEffect(useCallback(() => { void refreshReports() }, [refreshReports]))
   const { showToast } = useToast()
 
-  const [deleting, setDeleting] = useState<{ id: string; title: string } | null>(null)
-  const deletingNow = useRef(false)
+  // Ids hidden from the lists while their delete is still cancellable.
+  const [pendingIds, setPendingIds] = useState<string[]>([])
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
+  const alive = useRef(true)
   const [pending, setPending] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const { scrolled, scrollProps } = useHeaderScroll()
@@ -61,17 +63,49 @@ const MyReports = () => {
     }
   }
 
-  const confirmDelete = async () => {
-    if (!deleting || deletingNow.current || pending) return
-    deletingNow.current = true
-    setPending(true)
-    setSaveError(null)
+  // Runs the delete for real and forgets the timer.
+  const commitDelete = useCallback(async (id: string) => {
+    timers.current.delete(id)
     try {
-      await deleteReport(deleting.id)
-      setDeleting(null)
-      showToast('Report deleted')
-    } catch (error) { setSaveError(reportError(error)) }
-    finally { deletingNow.current = false; setPending(false) }
+      await deleteReport(id)
+    } catch (error) {
+      if (!alive.current) return
+      setPendingIds((ids) => ids.filter((x) => x !== id))
+      setSaveError(reportError(error))
+    }
+  }, [deleteReport])
+
+  // Leaving the screen with a delete still counting down commits it. The
+  // person asked for it, and silently cancelling would be the surprising
+  // outcome of walking away.
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+      timers.current.forEach((timer, id) => {
+        clearTimeout(timer)
+        void deleteReport(id).catch(() => { })
+      })
+      timers.current.clear()
+    }
+  }, [deleteReport])
+
+  const startDelete = (report: { id: string; title: string }) => {
+    tapWarning()
+    setSaveError(null)
+    setPendingIds((ids) => [...ids, report.id])
+    // Matches the toast's own window, so the button and the row disappear
+    // together rather than the row outliving the way to get it back.
+    timers.current.set(report.id, setTimeout(() => void commitDelete(report.id), 5000))
+    showToast(`Deleted “${report.title}”`, {
+      label: 'Undo',
+      onPress: () => {
+        const timer = timers.current.get(report.id)
+        if (timer) clearTimeout(timer)
+        timers.current.delete(report.id)
+        setPendingIds((ids) => ids.filter((x) => x !== report.id))
+      },
+    })
   }
   const swipeActions = (
     report: { id: string; title: string },
@@ -83,7 +117,7 @@ const MyReports = () => {
       icon: 'trash-outline',
       color: colors.alert,
       tint: colors.alertSoft,
-      onPress: () => { tapWarning(); setSaveError(null); setDeleting(report) },
+      onPress: () => startDelete(report),
     },
   ]
 
@@ -106,17 +140,20 @@ const MyReports = () => {
   const deleteButton = (report: { id: string; title: string }) => (
     <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Delete ${report.title}`}
       disabled={pending} style={[styles.action, styles.delete, pending && styles.disabled]}
-      onPress={() => { tapWarning(); setSaveError(null); setDeleting(report) }}>
+      onPress={() => startDelete(report)}>
       <Text style={styles.deleteText} numberOfLines={1}>Delete</Text>
     </TouchableOpacity>
   )
 
-  const active = reports.filter((r) => r.kind === 'lost' && r.status === 'active')
+  // A report whose delete is still counting down is already gone as far as
+  // this screen is concerned. Undo puts it back by dropping it from here.
+  const visible = reports.filter((r) => !pendingIds.includes(r.id))
+  const active = visible.filter((r) => r.kind === 'lost' && r.status === 'active')
   // Ready for pickup means your lost item is waiting for you. A found item
   // shares that status but means the opposite, so it gets its own section.
-  const ready = reports.filter((r) => r.kind === 'lost' && r.status === 'ready_for_pickup')
-  const found = reports.filter((r) => r.kind === 'found' && r.status !== 'resolved')
-  const resolved = reports.filter((r) => r.status === 'resolved')
+  const ready = visible.filter((r) => r.kind === 'lost' && r.status === 'ready_for_pickup')
+  const found = visible.filter((r) => r.kind === 'found' && r.status !== 'resolved')
+  const resolved = visible.filter((r) => r.status === 'resolved')
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -148,7 +185,7 @@ const MyReports = () => {
 
           {/* Only on a cold load. A refresh with rows already on screen keeps
               showing them rather than replacing them with grey. */}
-          {loading && reports.length === 0 ? <SkeletonList count={3} /> : null}
+          {loading && visible.length === 0 ? <SkeletonList count={3} /> : null}
 
           {loadError ? (
             <TouchableOpacity style={styles.errorCard} onPress={() => void refreshReports()}>
@@ -156,7 +193,7 @@ const MyReports = () => {
             </TouchableOpacity>
           ) : null}
 
-          {!loading && !loadError && reports.length === 0 ? (
+          {!loading && !loadError && visible.length === 0 ? (
             <View style={styles.emptyCard}>
               <Ionicons name="folder-open-outline" size={30} color={colors.inkSoft} />
               <Text style={styles.emptyTitle}>Nothing posted yet</Text>
@@ -238,23 +275,6 @@ const MyReports = () => {
           ) : null}
         </View>
       </ScrollView>
-      <Modal visible={!!deleting} transparent animationType="fade" onRequestClose={() => { if (!pending) setDeleting(null) }}>
-        <View style={styles.overlay}>
-          <View style={styles.dialog} accessibilityViewIsModal>
-            <Text style={styles.dialogTitle}>Delete this report?</Text>
-            <Text style={styles.dialogBody}>“{deleting?.title}” and its search requests and chat messages will be permanently deleted. This cannot be undone.</Text>
-            {saveError ? <Text accessibilityRole="alert" style={styles.errorText}>{saveError}</Text> : null}
-            <View style={styles.dialogActions}>
-              <TouchableOpacity disabled={pending} style={[styles.action, styles.extend]} onPress={() => setDeleting(null)}>
-                <Text style={styles.extendText} numberOfLines={1}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity accessibilityRole="button" disabled={pending} style={[styles.action, styles.delete, pending && styles.disabled]} onPress={() => void confirmDelete()}>
-                <Text style={styles.deleteText} numberOfLines={1}>{pending ? 'Deleting…' : 'Delete report'}</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
 
       <NavDrawer visible={menuOpen} onClose={() => setMenuOpen(false)} />
     </SafeAreaView>
@@ -264,13 +284,6 @@ const MyReports = () => {
 export default MyReports
 
 const styles = StyleSheet.create({
-  delete: { backgroundColor: colors.alertSoft },
-  deleteText: { ...font.bold, color: colors.alert, fontSize: 12 },
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', alignItems: 'center', padding: 20 },
-  dialog: { width: '100%', maxWidth: 420, backgroundColor: colors.surface, borderRadius: 14, padding: 22, gap: 16 },
-  dialogTitle: { ...font.bold, color: colors.ink, fontSize: 20 },
-  dialogBody: { ...font.regular, color: colors.inkMid, fontSize: 15, lineHeight: 22 },
-  dialogActions: { flexDirection: 'row', gap: 12 },
   safeArea: { flex: 1, backgroundColor: colors.ink },
   scroll: {
     alignItems: 'center',
@@ -280,6 +293,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
     flexGrow: 1,
   },
+  delete: { backgroundColor: colors.alertSoft },
+  deleteText: { ...font.bold, color: colors.alert, fontSize: 12 },
   column: { width: '100%', maxWidth: layout.maxWidth },
   errorCard: {
     backgroundColor: colors.alertSoft,

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ComponentRef } from 'react'
 import {
+  ActivityIndicator,
   Alert,
   Image,
   ScrollView,
@@ -20,6 +21,8 @@ import { signOut } from '../../lib/auth'
 import { useReports } from '../../context/ReportsContext'
 import { useNotifications } from '../../context/NotificationsContext'
 import { useToast } from '../../context/ToastContext'
+import { removeAvatar, uploadAvatar } from '../../lib/avatar'
+import { tapSuccess, tapWarning } from '../../lib/haptics'
 import { buildLeaderboard, scoreFrom, XP_PER_LEVEL } from '../../lib/xp'
 import TrustBadge from '../../components/TrustBadge'
 import { TRUST_LABEL, nextTier, trustForUser } from '../../lib/trust'
@@ -61,6 +64,7 @@ const Profile = () => {
   const { showToast } = useToast()
   const [avatar, setAvatar] = useState<string | null>(null)
   const [signingOut, setSigningOut] = useState(false)
+  const [savingAvatar, setSavingAvatar] = useState(false)
   // Ranks opens as a slide-over from the XP card instead of its own tab.
   const [menuOpen, setMenuOpen] = useState(false)
   const { scrolled, scrollProps } = useHeaderScroll()
@@ -92,7 +96,12 @@ const Profile = () => {
       const accountName = [metadata?.full_name, metadata?.name, user?.email]
         .find((value): value is string => typeof value === 'string' && value.trim().length > 0)
         ?.trim() ?? (isGuest ? 'Guest' : 'User')
-      const identity = JSON.stringify([user?.id ?? null, accountName])
+      // avatar_url is where uploadAvatar points the account, and where the
+      // chat header already looks. Only https URLs are trusted, so a stale
+      // local file:// path left in metadata by an older build is ignored.
+      const stored = metadata?.avatar_url
+      const avatarUrl = typeof stored === 'string' && stored.startsWith('https://') ? stored : null
+      const identity = JSON.stringify([user?.id ?? null, accountName, avatarUrl])
 
       // Token refreshes should not overwrite a name being edited locally.
       if (identity === previousIdentity) return
@@ -100,7 +109,7 @@ const Profile = () => {
       setName(accountName)
       setDraftName(accountName)
       setEditing(false)
-      setAvatar(null)
+      setAvatar(avatarUrl)
     })
 
     return () => {
@@ -118,14 +127,61 @@ const Profile = () => {
   const nextTrust = userId ? nextTier(trustForUser(allReports, userId)) : null
   const badges = badgesFor(allReports, userId)
 
+  // Uploads to storage and points the account at it, rather than setting
+  // React state and losing the photo on the next reload.
   const pickAvatar = async () => {
+    if (savingAvatar || isGuest || !userId) return
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       allowsEditing: true,
       aspect: [1, 1],
       quality: 0.7,
+      base64: true,
     })
-    if (!result.canceled) setAvatar(result.assets[0].uri)
+    if (result.canceled) return
+
+    const picked = result.assets[0]
+    if (!picked.base64) {
+      tapWarning()
+      showToast('Could not read that photo')
+      return
+    }
+
+    // Shown straight away from the local file, then replaced by the hosted
+    // URL once the upload lands. A spinner over an empty circle would be a
+    // worse wait than seeing the photo you just chose.
+    const previous = avatar
+    setAvatar(picked.uri)
+    setSavingAvatar(true)
+    try {
+      const url = await uploadAvatar(userId, picked.base64)
+      setAvatar(url)
+      tapSuccess()
+      showToast('Photo updated')
+    } catch (error) {
+      setAvatar(previous)
+      tapWarning()
+      showToast(error instanceof Error ? error.message : 'Could not save that photo')
+    } finally {
+      setSavingAvatar(false)
+    }
+  }
+
+  const clearAvatar = async () => {
+    if (savingAvatar || !userId) return
+    const previous = avatar
+    setAvatar(null)
+    setSavingAvatar(true)
+    try {
+      await removeAvatar(userId)
+      showToast('Photo removed')
+    } catch (error) {
+      setAvatar(previous)
+      tapWarning()
+      showToast(error instanceof Error ? error.message : 'Could not remove that photo')
+    } finally {
+      setSavingAvatar(false)
+    }
   }
 
   // Writes the name to the account, not just to this screen. It used to set
@@ -236,9 +292,10 @@ const Profile = () => {
           <View style={styles.identity}>
             <TouchableOpacity
               style={styles.avatarWrap}
-              onPress={pickAvatar}
+              onPress={() => void pickAvatar()}
+              disabled={savingAvatar || isGuest}
               accessibilityRole="button"
-              accessibilityLabel="Change profile photo"
+              accessibilityLabel={avatar ? 'Change profile photo' : 'Add a profile photo'}
             >
               {avatar ? (
                 <Image source={{ uri: avatar }} style={styles.avatar} resizeMode="cover" />
@@ -249,10 +306,31 @@ const Profile = () => {
               )}
               {/* A camera pip reads as "tap to change" on touch, where a hover
                   state cannot exist. It needs no label of its own. */}
+              {/* A camera pip reads as "tap to change" on touch, where a
+                  hover state cannot exist. A spinner replaces it while the
+                  upload is in flight, over the photo already on screen. */}
               <View style={styles.cameraPip}>
-                <Ionicons name="camera" size={13} color={colors.surface} />
+                {savingAvatar ? (
+                  <ActivityIndicator size="small" color={colors.surface} />
+                ) : (
+                  <Ionicons name="camera" size={13} color={colors.surface} />
+                )}
               </View>
             </TouchableOpacity>
+
+            {/* Only once there is one to remove, and never for a guest, who
+                has no account to store it on. */}
+            {avatar && !isGuest ? (
+              <TouchableOpacity
+                onPress={() => void clearAvatar()}
+                disabled={savingAvatar}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Remove profile photo"
+              >
+                <Text style={styles.removePhoto}>Remove photo</Text>
+              </TouchableOpacity>
+            ) : null}
 
             {editing ? (
               <View style={styles.editRow}>
@@ -506,6 +584,12 @@ const styles = StyleSheet.create({
   avatarWrap: { alignItems: 'center' },
   avatar: { width: 78, height: 78, borderRadius: 39, backgroundColor: colors.markerSoft },
   avatarEmpty: { alignItems: 'center', justifyContent: 'center' },
+  removePhoto: {
+    ...font.semibold,
+    fontSize: 13,
+    color: colors.inkSoft,
+    marginTop: 10,
+  },
   avatarLetter: { ...font.bold, fontSize: 30, color: colors.marker },
   name: { ...font.bold, fontSize: 23, color: colors.ink, letterSpacing: -0.4 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 12 },

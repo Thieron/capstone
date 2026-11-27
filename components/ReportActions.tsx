@@ -19,11 +19,6 @@ const ReportActions = ({ reportId, title, description }: Props) => {
   const { showToast } = useToast()
   const [busy, setBusy] = useState(false)
 
-  // Placeholder. Conversations hang off an approved search request rather
-  // than off a report, so there is nothing for this to open yet. Hanzhe owns
-  // that part; this is the button it will hook into.
-  const onMessage = () => { tapLight(); showToast('Messaging is coming soon') }
-
   const onEmail = async () => {
     tapLight()
     try {
@@ -51,8 +46,10 @@ const ReportActions = ({ reportId, title, description }: Props) => {
 
   return (
     <View style={styles.row}>
+      {/* Email and Share need no relationship with the poster. Messaging
+          does, so it lives with the join or claim button further down the
+          page rather than pretending to be a third option here. */}
       <Action icon="mail-outline" label="Email" onPress={() => void onEmail()} />
-      <Action icon="chatbubble-outline" label="Message" onPress={onMessage} />
       <Action icon="share-social-outline" label="Share" onPress={() => void onShare()} />
     </View>
   )
