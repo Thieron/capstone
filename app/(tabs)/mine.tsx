@@ -47,13 +47,13 @@ const MyReports = () => {
   }
   const [saveError, setSaveError] = useState<string | null>(null)
 
-  const update = async (id: string, extend: boolean | 'reopen') => {
+  const update = async (id: string, extend: boolean | 'reopen', returned = false) => {
     setPending(true)
     setSaveError(null)
     try {
       await (extend === 'reopen' ? reopenReport(id) : extend ? extendReport(id) : resolveReport(id))
       tapSuccess()
-      showToast(extend === 'reopen' ? 'Search reopened for 24 hours' : extend ? 'Extended 24 hours' : 'Marked as recovered')
+      showToast(extend === 'reopen' ? 'Search reopened for 24 hours' : extend ? 'Extended 24 hours' : returned ? 'Marked as returned' : 'Marked as recovered')
     } catch (error) {
       setSaveError(reportError(error))
     } finally {
@@ -111,8 +111,11 @@ const MyReports = () => {
     </TouchableOpacity>
   )
 
-  const active = reports.filter((r) => r.status === 'active')
-  const ready = reports.filter((r) => r.status === 'ready_for_pickup')
+  const active = reports.filter((r) => r.kind === 'lost' && r.status === 'active')
+  // Ready for pickup means your lost item is waiting for you. A found item
+  // shares that status but means the opposite, so it gets its own section.
+  const ready = reports.filter((r) => r.kind === 'lost' && r.status === 'ready_for_pickup')
+  const found = reports.filter((r) => r.kind === 'found' && r.status !== 'resolved')
   const resolved = reports.filter((r) => r.status === 'resolved')
 
   return (
@@ -207,6 +210,19 @@ const MyReports = () => {
               </TouchableOpacity>
               <TouchableOpacity disabled={pending} style={[styles.action, styles.extend]} onPress={() => update(report.id, 'reopen')}>
                 <Text style={styles.extendText} numberOfLines={1}>Reopen</Text>
+              </TouchableOpacity>
+              {deleteButton(report)}
+            </>} /></SwipeRow>)}
+          </> : null}
+
+          {found.length > 0 ? <>
+            <Text style={styles.sectionHeading}>Items you found ({found.length})</Text>
+            {/* No Extend and no Reopen. A found item has no clock to extend
+                and no search to reopen; the only thing left is handing it
+                over. */}
+            {found.map((report) => <SwipeRow key={report.id} actions={swipeActions(report, null)}><ReportCard report={report} showStatus footer={<>
+              <TouchableOpacity disabled={pending} style={[styles.action, styles.resolve]} onPress={() => update(report.id, false, true)}>
+                <Text style={styles.resolveText} numberOfLines={1}>Returned</Text>
               </TouchableOpacity>
               {deleteButton(report)}
             </>} /></SwipeRow>)}
