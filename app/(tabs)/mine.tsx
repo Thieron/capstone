@@ -75,20 +75,32 @@ const MyReports = () => {
     }
   }, [deleteReport])
 
+  // deleteReport is rebuilt on every render of the reports provider, so
+  // listing it as a dependency here meant this cleanup ran on every render
+  // rather than on leaving the screen. Each run committed every delete that
+  // was still counting down, which closed the undo window as soon as
+  // anything else in the app updated, including a realtime report change.
+  // A ref holds the current function without the effect depending on its
+  // identity, so the effect can be what it was always meant to be: one that
+  // runs when this screen goes away.
+  const deleteLatest = useRef(deleteReport)
+  useEffect(() => { deleteLatest.current = deleteReport }, [deleteReport])
+
   // Leaving the screen with a delete still counting down commits it. The
   // person asked for it, and silently cancelling would be the surprising
   // outcome of walking away.
   useEffect(() => {
     alive.current = true
+    const pending = timers.current
     return () => {
       alive.current = false
-      timers.current.forEach((timer, id) => {
+      pending.forEach((timer, id) => {
         clearTimeout(timer)
-        void deleteReport(id).catch(() => { })
+        void deleteLatest.current(id).catch(() => { })
       })
-      timers.current.clear()
+      pending.clear()
     }
-  }, [deleteReport])
+  }, [])
 
   const startDelete = (report: { id: string; title: string }) => {
     tapWarning()

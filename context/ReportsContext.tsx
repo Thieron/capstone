@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, ReactNode } from 'react'
 import { toSearchRequest } from '../lib/searchRequests'
+import { fetchProfiles, type Profile } from '../lib/profiles'
 import { supabase } from '../lib/supabase'
 import { reportError, toReport, uploadReportPhoto, type ReportRow } from '../lib/reports'
 import { cancelExpiryReminder, syncExpiryReminder } from '../lib/expiryReminder'
@@ -10,7 +11,9 @@ export type Report = {
   returnLocation: string | null
   droppedOffBy: string | null
   ownerId: string
+  /** Live from public.user_profiles, falling back to the stored snapshot. */
   ownerName: string
+  ownerAvatarUrl?: string | null
   id: string
   title: string
   description: string
@@ -38,7 +41,9 @@ export type JoinRequest = {
   id: string
   reportId: string
   requesterId: string
+  /** Live from public.user_profiles, falling back to the stored snapshot. */
   requesterName: string
+  requesterAvatarUrl?: string | null
   status: 'pending' | 'approved' | 'declined'
   createdAt: Date
 }
@@ -101,6 +106,8 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
   // The XP ledger, fetched once here rather than recomputed on four screens.
   const [leaderboard, setLeaderboard] = useState<LeaderboardRow[]>([])
   const [requests, setRequests] = useState<JoinRequest[]>([])
+  // Everyone whose name or photo is on screen right now.
+  const [profiles, setProfiles] = useState<Map<string, Profile>>(new Map())
 
   const [userId, setUserId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -338,7 +345,10 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
     return updateReport(id, { expires_at: new Date(base + ONE_DAY).toISOString() })
   }
 
-  const getReport = (id: string) => reports.find((r) => r.id === id)
+  // namedReports, not reports, so the item page shows the same live name
+  // as the feed card that opened it. It is declared further down, which
+  // is fine: nothing calls this until the provider body has finished.
+  const getReport = (id: string) => namedReports.find((r) => r.id === id)
 
   const saveRequest = (row: Parameters<typeof toSearchRequest>[0], account: string) => {
     if (currentUser.current !== account) return
@@ -383,7 +393,49 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
   const requestsForReport = (reportId: string) =>
     requests.filter((q) => q.reportId === reportId)
 
-  const activeReports = reports.filter((r) => r.status === 'active')
+  // lost_reports.owner_name and search_requests.requester_name are copies
+  // taken when the row was written. They are correct the day they are made
+  // and wrong from the moment that person renames, which is how one
+  // person could appear under two names on two screens. Rather than
+  // displaying the copy, every list is overlaid with the live name and photo
+  // from public.user_profiles, the same source the leaderboard and the
+  // profile pages read. The stored copy stays as the fallback for anyone the
+  // lookup has not returned yet, so a row never renders blank.
+  //
+  // A sorted string key rather than an array, because an array literal is a
+  // new object on every render and would restart the effect forever.
+  const peopleKey = [...new Set([
+    ...reports.map((report) => report.ownerId),
+    ...requests.map((request) => request.requesterId),
+  ])].filter(Boolean).sort().join(',')
+
+  useEffect(() => {
+    const ids = peopleKey ? peopleKey.split(',') : []
+    const missing = ids.filter((id) => !profiles.has(id))
+    if (!missing.length) return
+    let active = true
+    fetchProfiles(missing)
+      .then((found) => {
+        if (!active || !found.size) return
+        setProfiles((previous) => new Map([...previous, ...found]))
+      })
+      .catch(() => { /* The stored copy stands in. */ })
+    return () => { active = false }
+  }, [peopleKey, profiles])
+
+  const namedReports = useMemo(() => reports.map((report) => {
+    const person = profiles.get(report.ownerId)
+    if (!person) return report
+    return { ...report, ownerName: person.displayName, ownerAvatarUrl: person.avatarUrl }
+  }), [reports, profiles])
+
+  const namedRequests = useMemo(() => requests.map((request) => {
+    const person = profiles.get(request.requesterId)
+    if (!person) return request
+    return { ...request, requesterName: person.displayName, requesterAvatarUrl: person.avatarUrl }
+  }), [requests, profiles])
+
+  const activeReports = namedReports.filter((r) => r.status === 'active')
   const pendingCount = requests.filter((q) => q.status === 'pending' && getReport(q.reportId)?.ownerId === userId).length
 
   return (
@@ -393,14 +445,14 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
         requestsLoading,
         requestsError,
         refreshRequests,
-        myReports: reports.filter((report) => report.ownerId === userId),
+        myReports: namedReports.filter((report) => report.ownerId === userId),
         loading,
         loadError,
         refreshReports,
-        reports,
+        reports: namedReports,
         activeReports,
         leaderboard,
-        requests,
+        requests: namedRequests,
         addReport,
         reopenReport,
         deleteReport,
