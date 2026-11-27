@@ -21,7 +21,14 @@
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('avatars', 'avatars', true, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
-on conflict (id) do nothing;
+-- do update, not do nothing. If this bucket already exists, perhaps made by
+-- hand in the dashboard, "do nothing" silently keeps whatever settings it
+-- had. A private bucket then accepts every upload and serves nothing back,
+-- which looks like a broken photo rather than a misconfigured bucket.
+on conflict (id) do update
+set public = excluded.public,
+    file_size_limit = excluded.file_size_limit,
+    allowed_mime_types = excluded.allowed_mime_types;
 
 -- storage.foldername(name)[1] is the first path segment. Writes are allowed
 -- only where that segment is the caller's own id, so the path cannot be

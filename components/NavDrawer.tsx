@@ -13,6 +13,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { usePathname, useRouter } from 'expo-router'
 import SlideOver from './SlideOver'
 import { signOut } from '../lib/auth'
+import { avatarUrlFrom } from '../lib/avatar'
 import { supabase } from '../lib/supabase'
 import { useNotifications } from '../context/NotificationsContext'
 import { colors, layout } from '../theme/colors'
@@ -76,11 +77,9 @@ const NavDrawer = ({ visible, onClose }: Props) => {
       const found = [user?.user_metadata?.full_name, user?.user_metadata?.name, user?.email]
         .find((value): value is string => typeof value === 'string' && value.trim().length > 0)
       setName(user ? (found?.trim() ?? 'User') : null)
-      // The drawer shows your own account, so avatar_url is readable straight
-      // off the session. Other people's avatars are not, which is why every
-      // other surface still draws an initial.
-      const stored = user?.user_metadata?.avatar_url
-      setAvatar(typeof stored === 'string' && stored.startsWith('https://') ? stored : null)
+      // Same rule as every other surface now that public.user_profiles
+      // exposes a photo for anyone, not just for you.
+      setAvatar(avatarUrlFrom(user?.user_metadata))
     })
     return () => {
       active = false

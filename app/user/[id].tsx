@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
@@ -10,11 +10,17 @@ import { trustForUser } from '../../lib/trust'
 import { badgesFor } from '../../lib/badges'
 import BadgeRow from '../../components/BadgeRow'
 import ScreenHeader, { useHeaderScroll } from '../../components/ScreenHeader'
+import Avatar from '../../components/Avatar'
+import { fetchProfile, type Profile } from '../../lib/profiles'
 import { colors, layout, shadow } from '../../theme/colors'
 import { font } from '../../theme/type'
 
-// Public, read-only view of another searcher. Built entirely from the reports
-// feed, which is already public, so this needs no new table or policy.
+// Public, read-only view of another searcher.
+//
+// The name and photo come from public.user_profiles rather than from the
+// name copied onto their reports when they posted. That copy is a snapshot
+// and goes stale the moment someone renames, so two screens could show the
+// same person under two different names.
 const UserProfile = () => {
   const router = useRouter()
   const { id } = useLocalSearchParams<{ id: string }>()
@@ -26,8 +32,25 @@ const UserProfile = () => {
     theirReports: reports.filter((r) => r.ownerId === id),
   }), [leaderboard, reports, id])
 
+  // The leaderboard row already carries both, so the page paints immediately
+  // for anyone ranked; the fetch then covers someone with no XP yet.
+  const [profile, setProfile] = useState<Profile | null>(null)
+  useEffect(() => {
+    if (!id) return
+    let active = true
+    fetchProfile(id)
+      .then((found) => { if (active) setProfile(found) })
+      .catch(() => { /* The leaderboard row stands in. */ })
+    return () => { active = false }
+  }, [id])
+
   const isMe = id === userId
-  const name = isMe ? 'You' : row?.ownerName ?? theirReports[0]?.ownerName ?? 'Unknown user'
+  const realName = profile?.displayName
+    ?? row?.ownerName
+    ?? theirReports[0]?.ownerName
+    ?? 'Unknown user'
+  const name = isMe ? 'You' : realName
+  const avatarUrl = profile?.avatarUrl ?? row?.avatarUrl ?? null
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -43,12 +66,10 @@ const UserProfile = () => {
       <ScrollView {...scrollProps} contentContainerStyle={styles.scroll}>
         <View style={styles.column}>
           {/* The page is reached by tapping a name, so it opens with the
-              person rather than with a statistic. No avatar upload exists
-              yet, so the initial stands in, as it does everywhere else. */}
+              person rather than with a statistic. Their initial still stands
+              in when they have no photo, which Avatar handles. */}
           <View style={styles.identity}>
-            <View style={styles.avatar}>
-              <Text style={styles.avatarLetter}>{name.charAt(0).toUpperCase()}</Text>
-            </View>
+            <Avatar uri={avatarUrl} name={realName} size={84} />
             <Text style={styles.identityName} numberOfLines={1}>{name}</Text>
             <Text style={styles.identityMeta}>
               {row ? `Rank ${row.rank} on Grounds` : 'Not ranked yet'}
@@ -125,15 +146,6 @@ export default UserProfile
 
 const styles = StyleSheet.create({
   identity: { alignItems: 'center', paddingTop: 4, paddingBottom: 22 },
-  avatar: {
-    width: 84,
-    height: 84,
-    borderRadius: 42,
-    backgroundColor: colors.markerSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarLetter: { ...font.bold, fontSize: 34, color: colors.marker },
   identityName: {
     ...font.bold,
     fontSize: 24,

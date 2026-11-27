@@ -2,9 +2,15 @@ import { toByteArray } from 'base64-js'
 import { supabase } from './supabase'
 
 // A profile photo, stored in the avatars bucket and pointed at from the
-// account's own metadata. There is no profiles table, and the chat header
-// already reads avatar_url from user_metadata, so this writes to the place
-// the app was already looking.
+// account's own metadata.
+//
+// Under pinit_avatar_url, not avatar_url. avatar_url and picture belong to
+// the identity provider: Google rewrites both from its own claims on every
+// sign-in, so a photo written there lasts until the next login and then
+// reverts with no error anywhere. Our own key is never touched.
+//
+// public.profile_avatar_url(jsonb) is the same rule in SQL, for the screens
+// that read somebody else's photo rather than their own.
 
 const MAX_BYTES = 5 * 1024 * 1024
 
@@ -39,7 +45,7 @@ export async function uploadAvatar(userId: string, base64: string): Promise<stri
   const { data } = supabase.storage.from('avatars').getPublicUrl(path)
   const url = data.publicUrl
 
-  const { error: metaError } = await supabase.auth.updateUser({ data: { avatar_url: url } })
+  const { error: metaError } = await supabase.auth.updateUser({ data: { pinit_avatar_url: url } })
   if (metaError) {
     // The row would otherwise be an orphan nothing points at.
     await supabase.storage.from('avatars').remove([path]).catch(() => { })
@@ -50,8 +56,10 @@ export async function uploadAvatar(userId: string, base64: string): Promise<stri
   return url
 }
 
+// Clears our own key only. If the account came from Google, its picture
+// comes back, which is the right place to land rather than a bare initial.
 export async function removeAvatar(userId: string): Promise<void> {
-  const { error } = await supabase.auth.updateUser({ data: { avatar_url: null } })
+  const { error } = await supabase.auth.updateUser({ data: { pinit_avatar_url: null } })
   if (error) throw error
   void removeOldAvatars(userId, null)
 }
@@ -69,4 +77,17 @@ async function removeOldAvatars(userId: string, keepPath: string | null) {
   } catch {
     // Ignored on purpose.
   }
+}
+
+// The TypeScript twin of public.profile_avatar_url(jsonb). Only https is
+// trusted, so a file:// path left in metadata by an older build is ignored
+// rather than rendered as a broken image.
+export function avatarUrlFrom(metadata: unknown): string | null {
+  if (!metadata || typeof metadata !== 'object') return null
+  const meta = metadata as Record<string, unknown>
+  for (const key of ['pinit_avatar_url', 'avatar_url', 'picture']) {
+    const value = meta[key]
+    if (typeof value === 'string' && value.trim().startsWith('https://')) return value.trim()
+  }
+  return null
 }
