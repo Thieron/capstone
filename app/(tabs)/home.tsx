@@ -18,13 +18,15 @@ import { colors, layout, shadow } from '../../theme/colors'
 import { font } from '../../theme/type'
 import { tapLight } from '../../lib/haptics'
 
-type Filter = 'all' | 'active' | 'ready' | 'recovered'
+type Filter = 'all' | 'active' | 'found' | 'ready' | 'recovered'
 
 // The kit filters by category. We have no category column, so the same row of
-// tabs filters by the states we do store.
+// tabs filters by the states we do store, plus the one thing that is not a
+// state: whether someone is missing an item or holding one.
 const FILTERS: { key: Filter; label: string }[] = [
   { key: 'all', label: 'All' },
   { key: 'active', label: 'Searching' },
+  { key: 'found', label: 'Found' },
   { key: 'ready', label: 'Ready' },
   { key: 'recovered', label: 'Recovered' },
 ]
@@ -32,7 +34,14 @@ const FILTERS: { key: Filter; label: string }[] = [
 const unexpired = (r: Report) => r.expiresAt.getTime() > Date.now()
 
 function matches(report: Report, filter: Filter) {
-  if (filter === 'active') return report.status === 'active' && unexpired(report)
+  // Searching is the lost side only. A found item is nobody's search.
+  if (filter === 'active') {
+    return report.kind === 'lost' && report.status === 'active' && unexpired(report)
+  }
+  // Found is about who posted it; Ready is about the state it is in. They
+  // overlap heavily, because a found item is born ready for pickup, but a
+  // lost report whose item has been handed in is Ready and not Found.
+  if (filter === 'found') return report.kind === 'found' && report.status !== 'resolved'
   if (filter === 'ready') return report.status === 'ready_for_pickup'
   if (filter === 'recovered') return report.status === 'resolved'
   // All means everything still in play. Recovered items are history and would

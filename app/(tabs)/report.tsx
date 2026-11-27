@@ -67,6 +67,15 @@ type IconName = ComponentProps<typeof Ionicons>['name']
 const RADIUS = 12
 
 // The user describes the spot one of two ways: a free-text area, or building/floor/room.
+// Lost or found. The two sides of a lost and found, and the thing that
+// decides what the rest of the form asks for.
+const KINDS = [
+  { key: 'lost', label: 'I lost something', icon: 'help-buoy-outline' },
+  { key: 'found', label: 'I found something', icon: 'hand-left-outline' },
+] as const satisfies readonly { key: string; label: string; icon: IconName }[]
+
+type Kind = (typeof KINDS)[number]['key']
+
 const LOCATION_MODES = [
   { key: 'area', label: 'General area', icon: 'location-outline' },
   { key: 'exact', label: 'Exact spot', icon: 'business-outline' },
@@ -297,6 +306,8 @@ const ReportScreen = () => {
   const [location, setLocation] = useState('')
   const [pin, setPin] = useState<Coordinate | null>(null)
   const [locationMode, setLocationMode] = useState<LocationMode>('area')
+  const [kind, setKind] = useState<Kind>('lost')
+  const [heldAt, setHeldAt] = useState('')
   const [building, setBuilding] = useState('')
   const [floor, setFloor] = useState('')
   const [room, setRoom] = useState('')
@@ -347,9 +358,19 @@ const ReportScreen = () => {
   )
 
   // Headings double as the step names, so the two can never disagree.
+  const found = kind === 'found'
+  // Approval always applies to a found item. Letting anyone claim a found
+  // wallet without the finder agreeing would be the wrong default, so the
+  // middle option is dropped rather than offered and ignored.
+  const visibilityOptions = found
+    ? VISIBILITY_OPTIONS.filter((o) => o.key !== 'request').map((o) =>
+      o.key === 'public'
+        ? { ...o, detail: 'Anyone can see it and say it is theirs. You approve.' }
+        : { ...o, detail: 'Only your friends can see it.' })
+    : VISIBILITY_OPTIONS
   const STEPS = [
-    { title: 'Where did you lose it?', short: 'Where' },
-    { title: 'What did you lose?', short: 'What' },
+    { title: found ? 'Where did you find it?' : 'Where did you lose it?', short: 'Where' },
+    { title: found ? 'What did you find?' : 'What did you lose?', short: 'What' },
     { title: 'Review and post', short: 'Review' },
   ]
   const lastStep = STEPS.length - 1
@@ -426,6 +447,8 @@ const ReportScreen = () => {
     setImageBase64(null)
     setVisibility('request')
     setRadius(SEARCH_RADIUS.default)
+    setKind('lost')
+    setHeldAt('')
     setAttempted(false)
     setError('')
   }
@@ -446,6 +469,8 @@ const ReportScreen = () => {
         setFloor(draft.floor)
         setRoom(draft.room)
         setLocationMode(draft.locationMode as LocationMode)
+        setKind((draft.kind as Kind) ?? 'lost')
+        setHeldAt(draft.heldAt ?? '')
         setRadius(draft.radius)
         setVisibility(draft.visibility as Visibility)
         if (draft.latitude != null && draft.longitude != null) {
@@ -464,6 +489,8 @@ const ReportScreen = () => {
     if (!draftReady.current) return
     const draft = {
       step,
+      kind,
+      heldAt,
       title,
       description,
       location,
@@ -503,7 +530,9 @@ const ReportScreen = () => {
 
   // Only step 2 can block, because only title and description are required.
   // Where stays optional, the way it was on the single page.
-  const stepBlocked = () => step === 1 && (!title.trim() || !description.trim())
+  const stepBlocked = () =>
+    (step === 0 && found && !heldAt.trim()) ||
+    (step === 1 && (!title.trim() || !description.trim()))
 
   const goNext = () => {
     if (stepBlocked()) {
@@ -571,8 +600,13 @@ const ReportScreen = () => {
         // Request to Join is a public search that needs approval to join, the
         // way public searches always worked. Only the new Everyone skips it.
         visibility: visibility === 'friends' ? 'friends' : 'public',
-        requiresApproval: visibility !== 'public',
+        // A found item is always approved by the finder.
+        requiresApproval: found ? true : visibility !== 'public',
         searchRadius: radius,
+        kind,
+        // Only meaningful for a found item, and the database rejects a found
+        // report without it.
+        returnLocation: found ? heldAt.trim() : undefined,
       })
 
       tapSuccess()
@@ -644,6 +678,36 @@ const ReportScreen = () => {
           {/* Step 1. Where: map, then a general area OR an exact spot */}
           {step === 0 ? (
           <View style={styles.section}>
+            <View style={styles.kindRow}>
+              {KINDS.map((option) => {
+                const on = kind === option.key
+                return (
+                  <TouchableOpacity
+                    key={option.key}
+                    style={[styles.kindChip, on && styles.kindChipOn]}
+                    disabled={saving}
+                    onPress={() => {
+                      tapLight()
+                      setKind(option.key)
+                      if (option.key === 'found' && visibility === 'request') setVisibility('public')
+                      setError('')
+                    }}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                  >
+                    <Ionicons
+                      name={option.icon}
+                      size={17}
+                      color={on ? colors.surface : colors.inkMid}
+                    />
+                    <Text style={[styles.kindText, on && styles.kindTextOn]} numberOfLines={1}>
+                      {option.label}
+                    </Text>
+                  </TouchableOpacity>
+                )
+              })}
+            </View>
+
             {/* Edge to edge, the way the kit does it. Dropping a pin on a
                 240px card wedged inside 20px of padding was the fiddliest
                 thing in the form. The negative margin cancels the scroll
@@ -698,11 +762,37 @@ const ReportScreen = () => {
 
             <View style={styles.sectionHead}>
               <Text style={styles.sectionSub}>
-                {visibility === 'friends' ? 'Only friends' : 'People'} within{' '}
-                {formatRadius(radius)} of your pin get notified.
+                {found
+                  ? 'Drop a pin where you found it. Whoever lost it will recognize the spot.'
+                  : `${visibility === 'friends' ? 'Only friends' : 'People'} within ${formatRadius(radius)} of your pin get notified.`}
               </Text>
             </View>
 
+            {/* The one field a found item adds. The database requires it too,
+                because a report that is ready for pickup has to say where. */}
+            {found ? (
+              <Field
+                label="Where is it now?"
+                hint="A desk, an office, or with you. People need to know where to go."
+              >
+                <Input
+                  icon="cube-outline"
+                  editable={!saving}
+                  placeholder="Newcomb Hall information desk"
+                  value={heldAt}
+                  onChangeText={(text) => { setHeldAt(text); setError('') }}
+                  invalid={attempted && !heldAt.trim()}
+                  accessibilityLabel="Where the item is now"
+                />
+                {attempted && !heldAt.trim() ? (
+                  <Text style={styles.fieldError}>Say where someone can collect it</Text>
+                ) : null}
+              </Field>
+            ) : null}
+
+            {/* A found item has nobody to notify within a radius, because
+                nobody needs to go looking for it. */}
+            {found ? null : (
             <View style={styles.radiusBlock}>
               <View style={styles.labelRow}>
                 <Text style={styles.label}>Search radius</Text>
@@ -723,6 +813,7 @@ const ReportScreen = () => {
                 <Text style={styles.radiusScaleText}>{formatRadius(SEARCH_RADIUS.max)} · Wider</Text>
               </View>
             </View>
+            )}
 
             <Segmented
               options={LOCATION_MODES}
@@ -899,7 +990,7 @@ const ReportScreen = () => {
           {step === 2 ? (
             <View style={styles.review}>
               <ReviewRow
-                label="Item"
+                label={found ? 'Found item' : 'Lost item'}
                 value={title.trim() || 'Not given'}
                 onEdit={() => setStep(1)}
               />
@@ -918,12 +1009,21 @@ const ReportScreen = () => {
                 value={placeSummary()}
                 onEdit={() => setStep(0)}
               />
-              <ReviewRow
-                label="Notify within"
-                value={formatRadius(radius)}
-                onEdit={() => setStep(0)}
-                last
-              />
+              {found ? (
+                <ReviewRow
+                  label="Where it is now"
+                  value={heldAt.trim() || 'Not given'}
+                  onEdit={() => setStep(0)}
+                  last
+                />
+              ) : (
+                <ReviewRow
+                  label="Notify within"
+                  value={formatRadius(radius)}
+                  onEdit={() => setStep(0)}
+                  last
+                />
+              )}
             </View>
           ) : null}
 
@@ -936,7 +1036,7 @@ const ReportScreen = () => {
                   Who can see this?
                 </Text>
                 <ChoiceList
-                  options={VISIBILITY_OPTIONS}
+                  options={visibilityOptions}
                   value={visibility}
                   onChange={(next) => {
                     setVisibility(next)
@@ -970,7 +1070,9 @@ const ReportScreen = () => {
 
           {step === 2 ? (
             <Text style={styles.note}>
-              Reports stay active for 24 hours. Extend or close yours from My Reports.
+              {found
+                ? 'Found items stay up until someone claims them. Close yours from My Reports.'
+                : 'Reports stay active for 24 hours. Extend or close yours from My Reports.'}
             </Text>
           ) : null}
         </View>
@@ -1062,6 +1164,24 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   draftText: { ...font.medium, flex: 1, fontSize: 13, color: colors.ink, lineHeight: 18 },
+
+  // Lost or found. Filled when chosen rather than outlined, because this is
+  // the one decision on the page that changes every field under it.
+  kindRow: { flexDirection: 'row', gap: 9, marginBottom: 16 },
+  kindChip: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    borderRadius: RADIUS,
+    backgroundColor: colors.background,
+  },
+  kindChipOn: { backgroundColor: colors.ink },
+  kindText: { ...font.semibold, fontSize: 13, color: colors.inkMid },
+  kindTextOn: { color: colors.surface },
 
   // Photo
   photoSlot: {

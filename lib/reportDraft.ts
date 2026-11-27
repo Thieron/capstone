@@ -21,6 +21,8 @@ export type ReportDraft = {
   floor: string
   room: string
   locationMode: string
+  kind: string
+  heldAt: string
   latitude: number | null
   longitude: number | null
   radius: number
@@ -70,6 +72,7 @@ export function worthSaving(d: Omit<ReportDraft, 'savedAt'>): boolean {
     d.title.trim() ||
     d.description.trim() ||
     d.location.trim() ||
+    d.heldAt.trim() ||
     d.building.trim() ||
     d.floor.trim() ||
     d.room.trim() ||

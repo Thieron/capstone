@@ -26,6 +26,9 @@ export type ReportRow = {
   // "Who can see this?" Added with Claude on 2026-11-20.
   visibility?: 'public' | 'friends' | null
   requires_approval?: boolean | null
+  // 'lost' is someone missing an item, 'found' is someone holding one.
+  // Added with Claude on 2026-11-27.
+  kind?: 'lost' | 'found' | null
 }
 
 export function toReport(row: ReportRow) {
@@ -56,6 +59,8 @@ export function toReport(row: ReportRow) {
     // Reports from before this option existed keep needing approval, which
     // is how joining worked for every search until now.
     requiresApproval: row.requires_approval ?? true,
+    // Every report that existed before this column was a lost report.
+    kind: row.kind ?? 'lost',
   }
 }
 
