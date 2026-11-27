@@ -22,6 +22,7 @@ import { useReports } from '../../context/ReportsContext'
 import { useNotifications } from '../../context/NotificationsContext'
 import { useToast } from '../../context/ToastContext'
 import { removeAvatar, uploadAvatar } from '../../lib/avatar'
+import { endDeadSession, isSessionGone, SESSION_GONE_MESSAGE } from '../../lib/authError'
 import { tapSuccess, tapWarning } from '../../lib/haptics'
 import { buildLeaderboard, scoreFrom, XP_PER_LEVEL } from '../../lib/xp'
 import TrustBadge from '../../components/TrustBadge'
@@ -127,6 +128,17 @@ const Profile = () => {
   const nextTrust = userId ? nextTier(trustForUser(allReports, userId)) : null
   const badges = badgesFor(allReports, userId)
 
+  // A revoked session reads fine and only fails on a write, so every save on
+  // this screen ends here rather than showing the auth library's own wording.
+  const reportSaveError = async (error: unknown, fallback: string) => {
+    if (isSessionGone(error)) {
+      await endDeadSession()
+      showToast(SESSION_GONE_MESSAGE)
+      return
+    }
+    showToast(error instanceof Error ? error.message : fallback)
+  }
+
   // Uploads to storage and points the account at it, rather than setting
   // React state and losing the photo on the next reload.
   const pickAvatar = async () => {
@@ -161,7 +173,7 @@ const Profile = () => {
     } catch (error) {
       setAvatar(previous)
       tapWarning()
-      showToast(error instanceof Error ? error.message : 'Could not save that photo')
+      await reportSaveError(error, 'Could not save that photo')
     } finally {
       setSavingAvatar(false)
     }
@@ -178,7 +190,7 @@ const Profile = () => {
     } catch (error) {
       setAvatar(previous)
       tapWarning()
-      showToast(error instanceof Error ? error.message : 'Could not remove that photo')
+      await reportSaveError(error, 'Could not remove that photo')
     } finally {
       setSavingAvatar(false)
     }
@@ -208,7 +220,7 @@ const Profile = () => {
       setEditing(false)
       showToast('Name updated')
     } catch (error) {
-      showToast(error instanceof Error ? error.message : 'Could not save your name')
+      await reportSaveError(error, 'Could not save your name')
     } finally {
       setSavingName(false)
     }
