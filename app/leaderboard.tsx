@@ -14,6 +14,7 @@ import { useRouter } from 'expo-router'
 import { supabase } from '../lib/supabase'
 import { useReports } from '../context/ReportsContext'
 import { displayNameFor, fetchLeaderboard, XP_PER_LEVEL, type LeaderboardRow } from '../lib/xp'
+import Avatar from '../components/Avatar'
 import { colors, layout, shadow } from '../theme/colors'
 import { font } from '../theme/type'
 import NavDrawer from '../components/NavDrawer'
@@ -200,6 +201,12 @@ const Leaderboard = () => {
                       {row.rank}
                     </Text>
                   </View>
+                  <Avatar
+                    uri={row.avatarUrl}
+                    name={displayNameFor(row, userId)}
+                    size={34}
+                    style={styles.rowAvatar}
+                  />
                   <View style={styles.rowBody}>
                     <Text style={[styles.rowName, isMe && styles.rowNameMe]} numberOfLines={1}>
                       {displayNameFor(row, userId)}
@@ -329,6 +336,7 @@ const styles = StyleSheet.create({
   },
   rankText: { ...font.bold, fontSize: 13, color: colors.inkMid },
   rankTextPodium: { color: colors.surface },
+  rowAvatar: { marginRight: 10 },
   rowBody: { flex: 1 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 3, flexWrap: 'wrap' },
   rowName: { ...font.semibold, fontSize: 15, color: colors.ink },

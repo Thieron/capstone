@@ -1,3 +1,4 @@
+import { fetchProfiles } from './profiles'
 import { supabase } from './supabase'
 
 // XP rules. Posting is the baseline action, recovering an item is worth the
@@ -49,11 +50,17 @@ export function scoreFrom(
   }
 }
 
-export type LeaderboardRow = Score & { ownerId: string; ownerName: string; rank: number }
+export type LeaderboardRow = Score & {
+  ownerId: string
+  ownerName: string
+  avatarUrl: string | null
+  rank: number
+}
 
 type LeaderboardRowDb = {
   user_id: string
   user_name: string
+  avatar_url: string | null
   xp: number
   posted: number
   recovered: number
@@ -75,13 +82,14 @@ export async function fetchLeaderboard(sinceMs?: number): Promise<LeaderboardRow
 
   const { data, error } = await supabase
     .from('xp_leaderboard')
-    .select('user_id, user_name, xp, posted, recovered, returned, joined, rank')
+    .select('user_id, user_name, avatar_url, xp, posted, recovered, returned, joined, rank')
     .order('rank', { ascending: true })
   if (error) throw error
 
   return (data ?? []).map((row: LeaderboardRowDb) => ({
     ownerId: row.user_id,
     ownerName: row.user_name,
+    avatarUrl: row.avatar_url,
     rank: row.rank,
     // The view already holds the totals, so the level maths is the only
     // thing left to work out here.
@@ -106,16 +114,22 @@ const POINTS: Record<string, number> = {
 async function windowed(sinceMs: number): Promise<LeaderboardRow[]> {
   const { data, error } = await supabase
     .from('xp_events')
-    .select('user_id, user_name, kind, points, created_at')
+    .select('user_id, kind, points, created_at')
     .gte('created_at', new Date(sinceMs).toISOString())
   if (error) throw error
 
+  // The ledger stores the name that was current when the points were earned,
+  // which goes stale the moment someone renames. The all-time view already
+  // resolves names live, so this window does the same rather than being the
+  // one screen still showing an old name.
+  const profiles = await fetchProfiles((data ?? []).map((row) => row.user_id))
+
   const tally = new Map<string, {
-    name: string; xp: number; posted: number; recovered: number; returned: number; joined: number
+    xp: number; posted: number; recovered: number; returned: number; joined: number
   }>()
   for (const row of data ?? []) {
     const entry = tally.get(row.user_id)
-      ?? { name: row.user_name, xp: 0, posted: 0, recovered: 0, returned: 0, joined: 0 }
+      ?? { xp: 0, posted: 0, recovered: 0, returned: 0, joined: 0 }
     entry.xp += row.points ?? POINTS[row.kind] ?? 0
     if (row.kind === 'post') entry.posted += 1
     if (row.kind === 'recovery') entry.recovered += 1
@@ -127,7 +141,8 @@ async function windowed(sinceMs: number): Promise<LeaderboardRow[]> {
   const sorted = [...tally.entries()]
     .map(([ownerId, t]) => ({
       ownerId,
-      ownerName: t.name,
+      ownerName: profiles.get(ownerId)?.displayName ?? 'PinIt user',
+      avatarUrl: profiles.get(ownerId)?.avatarUrl ?? null,
       ...scoreFrom(t.posted, t.recovered, t.joined, t.returned),
       xp: t.xp,
       level: Math.floor(t.xp / XP_PER_LEVEL) + 1,

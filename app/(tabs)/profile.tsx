@@ -3,7 +3,6 @@ import type { ComponentRef } from 'react'
 import {
   ActivityIndicator,
   Alert,
-  Image,
   ScrollView,
   StyleSheet,
   Switch,
@@ -21,7 +20,8 @@ import { signOut } from '../../lib/auth'
 import { useReports } from '../../context/ReportsContext'
 import { useNotifications } from '../../context/NotificationsContext'
 import { useToast } from '../../context/ToastContext'
-import { removeAvatar, uploadAvatar } from '../../lib/avatar'
+import { avatarUrlFrom, removeAvatar, uploadAvatar } from '../../lib/avatar'
+import Avatar from '../../components/Avatar'
 import { endDeadSession, isSessionGone, SESSION_GONE_MESSAGE } from '../../lib/authError'
 import { tapSuccess, tapWarning } from '../../lib/haptics'
 import { scoreFrom, XP_PER_LEVEL } from '../../lib/xp'
@@ -97,11 +97,10 @@ const Profile = () => {
       const accountName = [metadata?.full_name, metadata?.name, user?.email]
         .find((value): value is string => typeof value === 'string' && value.trim().length > 0)
         ?.trim() ?? (isGuest ? 'Guest' : 'User')
-      // avatar_url is where uploadAvatar points the account, and where the
-      // chat header already looks. Only https URLs are trusted, so a stale
-      // local file:// path left in metadata by an older build is ignored.
-      const stored = metadata?.avatar_url
-      const avatarUrl = typeof stored === 'string' && stored.startsWith('https://') ? stored : null
+      // One rule for which key holds the photo, shared with the SQL side.
+      // pinit_avatar_url is ours; avatar_url and picture belong to the
+      // identity provider and are rewritten on every sign-in.
+      const avatarUrl = avatarUrlFrom(metadata)
       const identity = JSON.stringify([user?.id ?? null, accountName, avatarUrl])
 
       // Token refreshes should not overwrite a name being edited locally.
@@ -311,13 +310,7 @@ const Profile = () => {
               accessibilityRole="button"
               accessibilityLabel={avatar ? 'Change profile photo' : 'Add a profile photo'}
             >
-              {avatar ? (
-                <Image source={{ uri: avatar }} style={styles.avatar} resizeMode="cover" />
-              ) : (
-                <View style={[styles.avatar, styles.avatarEmpty]}>
-                  <Text style={styles.avatarLetter}>{name.charAt(0).toUpperCase()}</Text>
-                </View>
-              )}
+              <Avatar uri={avatar} name={name} size={78} />
               {/* A camera pip reads as "tap to change" on touch, where a hover
                   state cannot exist. It needs no label of its own. */}
               {/* A camera pip reads as "tap to change" on touch, where a
@@ -596,15 +589,12 @@ const styles = StyleSheet.create({
   identity: { width: '100%', alignItems: 'center', marginBottom: 20 },
   safeArea: { flex: 1, backgroundColor: colors.ink },
   avatarWrap: { alignItems: 'center' },
-  avatar: { width: 78, height: 78, borderRadius: 39, backgroundColor: colors.markerSoft },
-  avatarEmpty: { alignItems: 'center', justifyContent: 'center' },
   removePhoto: {
     ...font.semibold,
     fontSize: 13,
     color: colors.inkSoft,
     marginTop: 10,
   },
-  avatarLetter: { ...font.bold, fontSize: 30, color: colors.marker },
   name: { ...font.bold, fontSize: 23, color: colors.ink, letterSpacing: -0.4 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 12 },
   cameraPip: {
