@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useReports } from '../../context/ReportsContext'
-import { buildLeaderboard, XP_PER_LEVEL } from '../../lib/xp'
+import { XP_PER_LEVEL } from '../../lib/xp'
 import TrustBadge from '../../components/TrustBadge'
 import { trustForUser } from '../../lib/trust'
 import { badgesFor } from '../../lib/badges'
@@ -18,16 +18,13 @@ import { font } from '../../theme/type'
 const UserProfile = () => {
   const router = useRouter()
   const { id } = useLocalSearchParams<{ id: string }>()
-  const { reports, userId } = useReports()
+  const { reports, userId, leaderboard } = useReports()
   const { scrolled, scrollProps } = useHeaderScroll()
 
-  const { row, theirReports } = useMemo(() => {
-    const ranked = buildLeaderboard(reports)
-    return {
-      row: ranked.find((r) => r.ownerId === id),
-      theirReports: reports.filter((r) => r.ownerId === id),
-    }
-  }, [reports, id])
+  const { row, theirReports } = useMemo(() => ({
+    row: leaderboard.find((r) => r.ownerId === id),
+    theirReports: reports.filter((r) => r.ownerId === id),
+  }), [leaderboard, reports, id])
 
   const isMe = id === userId
   const name = isMe ? 'You' : row?.ownerName ?? theirReports[0]?.ownerName ?? 'Unknown user'
@@ -91,7 +88,7 @@ const UserProfile = () => {
           </View>
 
           <View style={styles.badgeWrap}>
-            <BadgeRow badges={badgesFor(reports, id)} />
+            <BadgeRow badges={badgesFor(reports, id, row?.level ?? 1)} />
           </View>
 
           <Text style={styles.sectionHeading}>Their reports</Text>

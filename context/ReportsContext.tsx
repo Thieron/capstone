@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, Re
 import { toSearchRequest } from '../lib/searchRequests'
 import { supabase } from '../lib/supabase'
 import { reportError, toReport, uploadReportPhoto, type ReportRow } from '../lib/reports'
+import { cancelExpiryReminder, syncExpiryReminder } from '../lib/expiryReminder'
+import { fetchLeaderboard, type LeaderboardRow } from '../lib/xp'
 import { SEARCH_RADIUS, clampRadius } from '../lib/searchRadius'
 
 export type Report = {
@@ -74,6 +76,8 @@ type ReportsContextType = {
   refreshReports: () => Promise<void>
   reports: Report[]
   activeReports: Report[]
+  /** XP totals from the ledger, the same for every viewer. */
+  leaderboard: LeaderboardRow[]
   requests: JoinRequest[]
   addReport: (input: NewReportInput) => Promise<void>
   reopenReport: (id: string) => Promise<void>
@@ -94,6 +98,8 @@ const ONE_DAY = 24 * 60 * 60 * 1000
 
 export function ReportsProvider({ children }: { children: ReactNode }) {
   const [reports, setReports] = useState<Report[]>([])
+  // The XP ledger, fetched once here rather than recomputed on four screens.
+  const [leaderboard, setLeaderboard] = useState<LeaderboardRow[]>([])
   const [requests, setRequests] = useState<JoinRequest[]>([])
 
   const [userId, setUserId] = useState<string | null>(null)
@@ -113,6 +119,11 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
       const { data, error } = await supabase.from('lost_reports').select('*').order('created_at', { ascending: false })
       if (error) throw error
       if (version === generation.current) setReports((data ?? []).map(toReport))
+      // Guests cannot read xp_events, so a failure here leaves the ledger
+      // empty rather than taking the reports down with it.
+      void fetchLeaderboard()
+        .then((rows) => { if (version === generation.current) setLeaderboard(rows) })
+        .catch(() => { if (version === generation.current) setLeaderboard([]) })
     } catch (error) {
       if (version === generation.current) setLoadError(reportError(error))
     } finally {
@@ -248,6 +259,9 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
       if (error) throw error
       if (owner === currentUser.current) {
         setReports((previous) => [toReport(data), ...previous.filter((report) => report.id !== data.id)])
+        // Reminds the owner a few hours before the search expires. Found
+        // reports are skipped inside, since they have no clock.
+        void syncExpiryReminder(toReport(data))
         // Reload after saving so a pending initial fetch cannot erase this report.
         await refreshReports()
       }
@@ -265,6 +279,8 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
     if (error) throw error
     if (owner === currentUser.current) {
       setReports((previous) => previous.map((report) => report.id === id ? toReport(data) : report))
+      // Extending moves the reminder, resolving cancels it.
+      void syncExpiryReminder(toReport(data))
       await refreshReports()
     }
   }
@@ -280,6 +296,8 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
     if (owner === currentUser.current) {
       ++generation.current
       ++requestGeneration.current
+      // Nothing left to remind anyone about.
+      void cancelExpiryReminder(id)
       setReports((previous) => previous.filter((report) => report.id !== id))
       setRequests((previous) => previous.filter((request) => request.reportId !== id))
       setLoading(false)
@@ -303,6 +321,12 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
     const { error } = await supabase.rpc('reopen_report_search', { report_id_input: id })
     if (error) throw error
     await refreshReports()
+    // Reopening starts a fresh 24 hours, so the reminder moves with it. The
+    // row is read back rather than taken from state, because the new expiry
+    // is set by the RPC and `reports` is stale inside this closure.
+    const { data: reopened } = await supabase
+      .from('lost_reports').select().eq('id', id).single()
+    if (reopened) void syncExpiryReminder(toReport(reopened))
   }
 
   const resolveReport = (id: string) => updateReport(id, { status: 'resolved' })
@@ -375,6 +399,7 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
         refreshReports,
         reports,
         activeReports,
+        leaderboard,
         requests,
         addReport,
         reopenReport,

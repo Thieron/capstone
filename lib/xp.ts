@@ -1,15 +1,20 @@
-import type { Report, JoinRequest } from '../context/ReportsContext'
+import { supabase } from './supabase'
 
 // XP rules. Posting is the baseline action, recovering an item is worth the
 // most, and joining someone else's search sits in between.
 export const XP_PER_POST = 10
 export const XP_PER_RECOVERY = 25
+// Handing back something that was never yours is the act the app exists to
+// encourage, and the only one that costs the person anything, so it is worth
+// more than getting your own item back.
+export const XP_PER_RETURN = 40
 export const XP_PER_SEARCH_JOINED = 15
 export const XP_PER_LEVEL = 100
 
 export type Score = {
   posted: number
   recovered: number
+  returned: number
   joined: number
   xp: number
   level: number
@@ -17,10 +22,16 @@ export type Score = {
   xpToNextLevel: number
 }
 
-export function scoreFrom(posted: number, recovered: number, joined: number): Score {
+export function scoreFrom(
+  posted: number,
+  recovered: number,
+  joined: number,
+  returned = 0,
+): Score {
   const xp =
     posted * XP_PER_POST +
     recovered * XP_PER_RECOVERY +
+    returned * XP_PER_RETURN +
     joined * XP_PER_SEARCH_JOINED
 
   const level = Math.floor(xp / XP_PER_LEVEL) + 1
@@ -29,6 +40,7 @@ export function scoreFrom(posted: number, recovered: number, joined: number): Sc
   return {
     posted,
     recovered,
+    returned,
     joined,
     xp,
     level,
@@ -37,43 +49,94 @@ export function scoreFrom(posted: number, recovered: number, joined: number): Sc
   }
 }
 
-export function scoreForUser(
-  reports: Report[],
-  requests: JoinRequest[],
-  ownerId: string | null
-): Score {
-  if (!ownerId) return scoreFrom(0, 0, 0)
-  const mine = reports.filter((r) => r.ownerId === ownerId)
-  const recovered = mine.filter((r) => r.status === 'resolved').length
-  const joined = requests.filter((q) => q.status === 'approved' && q.requesterId === ownerId).length
-  return scoreFrom(mine.length, recovered, joined)
-}
-
 export type LeaderboardRow = Score & { ownerId: string; ownerName: string; rank: number }
 
-// Ranks everyone who has posted at least one report. Join requests are not
-// counted here because the app only knows about the signed-in user's requests.
-export function buildLeaderboard(reports: Report[]): LeaderboardRow[] {
-  const tally = new Map<string, { posted: number; recovered: number; ownerName: string }>()
+type LeaderboardRowDb = {
+  user_id: string
+  user_name: string
+  xp: number
+  posted: number
+  recovered: number
+  returned: number
+  joined: number
+  rank: number
+}
 
-  for (const report of reports) {
-    const entry = tally.get(report.ownerId)
-      ?? { posted: 0, recovered: 0, ownerName: report.ownerName }
-    entry.posted += 1
-    if (report.status === 'resolved') entry.recovered += 1
-    tally.set(report.ownerId, entry)
+// Reads the ledger instead of counting over the reports the client happens
+// to be able to see. Two things that fixes: friends-only reports are hidden
+// by row-level security, so the old totals differed depending on who was
+// looking; and deleting a report used to erase the points it earned.
+export async function fetchLeaderboard(sinceMs?: number): Promise<LeaderboardRow[]> {
+  // A window cannot come from the view, which has already grouped everything.
+  // The events are readable by every signed-in user, so aggregating a slice
+  // of them here is still the same answer for everyone, which is the whole
+  // point of moving off the client-side count.
+  if (sinceMs != null) return windowed(sinceMs)
+
+  const { data, error } = await supabase
+    .from('xp_leaderboard')
+    .select('user_id, user_name, xp, posted, recovered, returned, joined, rank')
+    .order('rank', { ascending: true })
+  if (error) throw error
+
+  return (data ?? []).map((row: LeaderboardRowDb) => ({
+    ownerId: row.user_id,
+    ownerName: row.user_name,
+    rank: row.rank,
+    // The view already holds the totals, so the level maths is the only
+    // thing left to work out here.
+    ...scoreFrom(row.posted, row.recovered, row.joined, row.returned),
+    // Trust the ledger's own sum over a recomputation, in case the award
+    // rules in SQL and the constants here ever drift apart.
+    xp: row.xp,
+    level: Math.floor(row.xp / XP_PER_LEVEL) + 1,
+    xpIntoLevel: row.xp % XP_PER_LEVEL,
+    xpToNextLevel: XP_PER_LEVEL - (row.xp % XP_PER_LEVEL),
+  }))
+}
+
+const POINTS: Record<string, number> = {
+  post: XP_PER_POST,
+  recovery: XP_PER_RECOVERY,
+  return: XP_PER_RETURN,
+  join: XP_PER_SEARCH_JOINED,
+}
+
+// Same totals as the view, over events since a moment in time.
+async function windowed(sinceMs: number): Promise<LeaderboardRow[]> {
+  const { data, error } = await supabase
+    .from('xp_events')
+    .select('user_id, user_name, kind, points, created_at')
+    .gte('created_at', new Date(sinceMs).toISOString())
+  if (error) throw error
+
+  const tally = new Map<string, {
+    name: string; xp: number; posted: number; recovered: number; returned: number; joined: number
+  }>()
+  for (const row of data ?? []) {
+    const entry = tally.get(row.user_id)
+      ?? { name: row.user_name, xp: 0, posted: 0, recovered: 0, returned: 0, joined: 0 }
+    entry.xp += row.points ?? POINTS[row.kind] ?? 0
+    if (row.kind === 'post') entry.posted += 1
+    if (row.kind === 'recovery') entry.recovered += 1
+    if (row.kind === 'return') entry.returned += 1
+    if (row.kind === 'join') entry.joined += 1
+    tally.set(row.user_id, entry)
   }
 
   const sorted = [...tally.entries()]
     .map(([ownerId, t]) => ({
       ownerId,
-      ownerName: t.ownerName,
-      ...scoreFrom(t.posted, t.recovered, 0),
+      ownerName: t.name,
+      ...scoreFrom(t.posted, t.recovered, t.joined, t.returned),
+      xp: t.xp,
+      level: Math.floor(t.xp / XP_PER_LEVEL) + 1,
+      xpIntoLevel: t.xp % XP_PER_LEVEL,
+      xpToNextLevel: XP_PER_LEVEL - (t.xp % XP_PER_LEVEL),
     }))
-    .sort((a, b) => b.xp - a.xp || b.recovered - a.recovered)
+    .sort((a, b) => b.xp - a.xp || b.returned - a.returned)
 
-  // Equal XP shares a rank and the next rank skips, so three people tied on
-  // 50 XP are all 1st and the next is 4th. Same behaviour as SQL RANK().
+  // Ties share a rank and the next one skips, matching SQL RANK().
   const ranked: LeaderboardRow[] = []
   sorted.forEach((row, index) => {
     const previous = ranked[index - 1]
@@ -82,7 +145,6 @@ export function buildLeaderboard(reports: Report[]): LeaderboardRow[] {
   return ranked
 }
 
-// Names come from the owner_name snapshot already stored on every report.
 export function displayNameFor(
   row: { ownerId: string; ownerName: string },
   currentUserId: string | null

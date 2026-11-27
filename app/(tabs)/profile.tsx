@@ -24,7 +24,7 @@ import { useToast } from '../../context/ToastContext'
 import { removeAvatar, uploadAvatar } from '../../lib/avatar'
 import { endDeadSession, isSessionGone, SESSION_GONE_MESSAGE } from '../../lib/authError'
 import { tapSuccess, tapWarning } from '../../lib/haptics'
-import { buildLeaderboard, scoreFrom, XP_PER_LEVEL } from '../../lib/xp'
+import { scoreFrom, XP_PER_LEVEL } from '../../lib/xp'
 import TrustBadge from '../../components/TrustBadge'
 import { TRUST_LABEL, nextTier, trustForUser } from '../../lib/trust'
 import { badgesFor } from '../../lib/badges'
@@ -50,7 +50,7 @@ import { PUSH_LEVELS, fetchPushLevel, savePushLevel, type PushLevel } from '../.
 const Profile = () => {
   const router = useRouter()
   const { guest } = useLocalSearchParams<{ guest?: string }>()
-  const { myReports: reports, reports: allReports, requests, userId } = useReports()
+  const { myReports: reports, reports: allReports, requests, userId, leaderboard } = useReports()
   const { unregisterPush } = useNotifications()
 
   // The guest param only exists when someone arrives from the sign-in screen.
@@ -124,9 +124,11 @@ const Profile = () => {
   const joined = requests.filter((q) => q.status === 'approved' && q.requesterId === userId).length
   // Use the same ranking function the Ranks screen uses, so the two screens can
   // never report different XP for the same person.
-  const score = buildLeaderboard(allReports).find((r) => r.ownerId === userId) ?? scoreFrom(0, 0, 0)
+  // From the ledger, so it matches what Ranks shows and does not drop
+  // when an old report is deleted.
+  const score = leaderboard.find((r) => r.ownerId === userId) ?? scoreFrom(0, 0, 0)
   const nextTrust = userId ? nextTier(trustForUser(allReports, userId)) : null
-  const badges = badgesFor(allReports, userId)
+  const badges = badgesFor(allReports, userId, score.level)
 
   // A revoked session reads fine and only fails on a write, so every save on
   // this screen ends here rather than showing the auth library's own wording.

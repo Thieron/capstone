@@ -1,6 +1,5 @@
 import { Ionicons } from '@expo/vector-icons'
 import type { Report } from '../context/ReportsContext'
-import { buildLeaderboard } from './xp'
 
 export type Badge = {
   id: string
@@ -12,7 +11,7 @@ export type Badge = {
 
 // Every badge is derived from the public reports feed, so a badge shown on
 // someone else's profile means the same thing it means on your own.
-export function badgesFor(reports: Report[], userId: string | null): Badge[] {
+export function badgesFor(reports: Report[], userId: string | null, level = 1): Badge[] {
   if (!userId) return []
 
   const mine = reports.filter((r) => r.ownerId === userId)
@@ -21,7 +20,8 @@ export function badgesFor(reports: Report[], userId: string | null): Badge[] {
   const returns = reports.filter(
     (r) => r.droppedOffBy === userId && r.ownerId !== userId
   ).length
-  const level = buildLeaderboard(reports).find((r) => r.ownerId === userId)?.level ?? 1
+  // Passed in from the ledger. Recomputing it here would have given a
+  // different answer to the one on the same screen.
 
   const list: Badge[] = [
     { id: 'first-post', label: 'First report', hint: 'Post a lost item', icon: 'flag', earned: posted >= 1 },
