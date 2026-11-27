@@ -3,6 +3,7 @@ import { toSearchRequest } from '../lib/searchRequests'
 import { supabase } from '../lib/supabase'
 import { reportError, toReport, uploadReportPhoto, type ReportRow } from '../lib/reports'
 import { cancelExpiryReminder, syncExpiryReminder } from '../lib/expiryReminder'
+import { fetchLeaderboard, type LeaderboardRow } from '../lib/xp'
 import { SEARCH_RADIUS, clampRadius } from '../lib/searchRadius'
 
 export type Report = {
@@ -75,6 +76,8 @@ type ReportsContextType = {
   refreshReports: () => Promise<void>
   reports: Report[]
   activeReports: Report[]
+  /** XP totals from the ledger, the same for every viewer. */
+  leaderboard: LeaderboardRow[]
   requests: JoinRequest[]
   addReport: (input: NewReportInput) => Promise<void>
   reopenReport: (id: string) => Promise<void>
@@ -95,6 +98,8 @@ const ONE_DAY = 24 * 60 * 60 * 1000
 
 export function ReportsProvider({ children }: { children: ReactNode }) {
   const [reports, setReports] = useState<Report[]>([])
+  // The XP ledger, fetched once here rather than recomputed on four screens.
+  const [leaderboard, setLeaderboard] = useState<LeaderboardRow[]>([])
   const [requests, setRequests] = useState<JoinRequest[]>([])
 
   const [userId, setUserId] = useState<string | null>(null)
@@ -114,6 +119,11 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
       const { data, error } = await supabase.from('lost_reports').select('*').order('created_at', { ascending: false })
       if (error) throw error
       if (version === generation.current) setReports((data ?? []).map(toReport))
+      // Guests cannot read xp_events, so a failure here leaves the ledger
+      // empty rather than taking the reports down with it.
+      void fetchLeaderboard()
+        .then((rows) => { if (version === generation.current) setLeaderboard(rows) })
+        .catch(() => { if (version === generation.current) setLeaderboard([]) })
     } catch (error) {
       if (version === generation.current) setLoadError(reportError(error))
     } finally {
@@ -389,6 +399,7 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
         refreshReports,
         reports,
         activeReports,
+        leaderboard,
         requests,
         addReport,
         reopenReport,
