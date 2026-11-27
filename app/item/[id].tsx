@@ -16,6 +16,7 @@ import Photo from '../../components/Photo'
 import { trustForUser } from '../../lib/trust'
 import { tapLight, tapSuccess } from '../../lib/haptics'
 import ScreenHeader, { HeaderButton, useHeaderScroll } from '../../components/ScreenHeader'
+import Avatar from '../../components/Avatar'
 import { colors, layout, shadow } from '../../theme/colors'
 import { font } from '../../theme/type'
 import { STATE_COLOR, STATE_TINT, labelOf, stateOf, timeLeft } from '../../lib/reportState'
@@ -302,19 +303,15 @@ const ItemDetail = () => {
           ) : null}
 
           {/* Tap through to the poster, the same way a name on Ranks does.
-              There is no avatar upload yet, so the initial stands in, which
-              is what the drawer and the chat header already do. */}
+              Their photo comes from public.user_profiles via the reports
+              context, so this card and the profile it opens always agree. */}
           <TouchableOpacity
             style={styles.poster}
             onPress={() => router.push(`/user/${report.ownerId}`)}
             accessibilityRole="button"
             accessibilityLabel={`View ${report.ownerName}'s profile`}
           >
-            <View style={styles.posterAvatar}>
-              <Text style={styles.posterLetter}>
-                {report.ownerName.charAt(0).toUpperCase() || '?'}
-              </Text>
-            </View>
+            <Avatar uri={report.ownerAvatarUrl} name={report.ownerName} size={40} />
             <View style={styles.posterBody}>
               <Text style={styles.posterLabel}>Posted by</Text>
               <Text style={styles.posterName} numberOfLines={1}>{report.ownerName}</Text>
@@ -412,9 +409,7 @@ const ItemDetail = () => {
               {requests.map((q) => (
                 <View key={q.id} style={styles.requestCard}>
                   <View style={styles.requestTop}>
-                    <View style={styles.avatar}>
-                      <Text style={styles.avatarText}>{q.requesterName.charAt(0).toUpperCase()}</Text>
-                    </View>
+                    <Avatar uri={q.requesterAvatarUrl} name={q.requesterName} size={36} />
                     <View style={{ flex: 1 }}>
                       <Text style={styles.requestName}>{q.requesterName}</Text>
                       <Text style={styles.requestMeta}>
@@ -550,15 +545,6 @@ const styles = StyleSheet.create({
     padding: 12,
     marginTop: 18,
   },
-  posterAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.markerSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  posterLetter: { ...font.bold, fontSize: 17, color: colors.marker },
   posterBody: { flex: 1 },
   posterLabel: { ...font.medium, fontSize: 11, color: colors.inkSoft, letterSpacing: 0.4 },
   posterName: { ...font.semibold, fontSize: 15, color: colors.ink, marginTop: 1 },
@@ -596,15 +582,6 @@ const styles = StyleSheet.create({
     marginBottom: 9,
   },
   requestTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  avatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.markerSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: { ...font.bold, color: colors.marker, fontSize: 15 },
   requestTrust: { marginTop: 5 },
   requestName: { ...font.semibold, fontSize: 15, color: colors.ink },
   requestMeta: {
