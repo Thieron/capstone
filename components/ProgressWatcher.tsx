@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useReports } from '../context/ReportsContext'
 import { useToast } from '../context/ToastContext'
-import { buildLeaderboard } from '../lib/xp'
 import { TIER_ORDER, TRUST_LABEL, trustForUser } from '../lib/trust'
 import { tapSuccess } from '../lib/haptics'
 
@@ -9,14 +8,14 @@ import { tapSuccess } from '../lib/haptics'
 // is announced rather than silently recorded. Without this, XP is a number that
 // changes while nobody is looking.
 const ProgressWatcher = () => {
-  const { reports, userId } = useReports()
+  const { reports, userId, leaderboard } = useReports()
   const { showToast } = useToast()
   // null until the first reading, so signing in or a cold load never fires a
   // false promotion for progress the user already had.
   const seenLevel = useRef<number | null>(null)
   const seenTier = useRef<number | null>(null)
 
-  const row = userId ? buildLeaderboard(reports).find((r) => r.ownerId === userId) : undefined
+  const row = userId ? leaderboard.find((r) => r.ownerId === userId) : undefined
   const level = row?.level ?? 1
   const tier = userId ? TIER_ORDER.indexOf(trustForUser(reports, userId).tier) : -1
 

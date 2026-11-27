@@ -13,7 +13,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { useRouter } from 'expo-router'
 import { supabase } from '../lib/supabase'
 import { useReports } from '../context/ReportsContext'
-import { buildLeaderboard, displayNameFor, XP_PER_LEVEL } from '../lib/xp'
+import { displayNameFor, fetchLeaderboard, XP_PER_LEVEL, type LeaderboardRow } from '../lib/xp'
 import { colors, layout, shadow } from '../theme/colors'
 import { font } from '../theme/type'
 import NavDrawer from '../components/NavDrawer'
@@ -57,13 +57,19 @@ const Leaderboard = () => {
     }
   }
 
-    // Scope the board before ranking, so ranks reflect the chosen window rather
-  // than being filtered after the fact.
-  const scoped =
-    range === 'week'
-      ? reports.filter((r) => Date.now() - r.createdAt.getTime() <= WEEK_MS)
-      : reports
-  const rows = buildLeaderboard(scoped)
+  // All time comes straight from the ledger view. This week aggregates the
+  // same events over a window, because the view has already grouped
+  // everything and cannot be sliced by time after the fact. Both read rows
+  // every signed-in user can see, so the board no longer depends on who is
+  // looking at it.
+  const [rows, setRows] = useState<LeaderboardRow[]>([])
+  useEffect(() => {
+    let active = true
+    fetchLeaderboard(range === 'week' ? Date.now() - WEEK_MS : undefined)
+      .then((next) => { if (active) setRows(next) })
+      .catch(() => { if (active) setRows([]) })
+    return () => { active = false }
+  }, [range, reports])
 
   const myRow = rows.find((r) => r.ownerId === userId)
 
