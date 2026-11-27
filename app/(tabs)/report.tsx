@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -34,7 +35,7 @@ import type { Coordinate } from '../../lib/campus'
 import { reportError } from '../../lib/reports'
 import { useToast } from '../../context/ToastContext'
 import { tapLight, tapSuccess, tapWarning } from '../../lib/haptics'
-import { colors, layout } from '../../theme/colors'
+import { colors, layout, shadow } from '../../theme/colors'
 import { font } from '../../theme/type'
 import { knownBuildings, suggestBuildings } from '../../lib/hotspots'
 import NavDrawer from '../../components/NavDrawer'
@@ -42,6 +43,8 @@ import ScreenHeader, { HeaderButton, useHeaderScroll } from '../../components/Sc
 import { useFriends } from '../../lib/friends'
 import Slider from '../../components/Slider'
 import { SEARCH_RADIUS, formatRadius } from '../../lib/searchRadius'
+import { UVA_CENTER } from '../../lib/campus'
+import { clearDraft, loadDraft, saveDraft, worthSaving } from '../../lib/reportDraft'
 
 // AI Citation
 // Description: Lost item report creation screen
@@ -64,6 +67,15 @@ type IconName = ComponentProps<typeof Ionicons>['name']
 const RADIUS = 12
 
 // The user describes the spot one of two ways: a free-text area, or building/floor/room.
+// Lost or found. The two sides of a lost and found, and the thing that
+// decides what the rest of the form asks for.
+const KINDS = [
+  { key: 'lost', label: 'I lost something', icon: 'help-buoy-outline' },
+  { key: 'found', label: 'I found something', icon: 'hand-left-outline' },
+] as const satisfies readonly { key: string; label: string; icon: IconName }[]
+
+type Kind = (typeof KINDS)[number]['key']
+
 const LOCATION_MODES = [
   { key: 'area', label: 'General area', icon: 'location-outline' },
   { key: 'exact', label: 'Exact spot', icon: 'business-outline' },
@@ -141,6 +153,33 @@ const ChoiceList = <T extends string>({ options, value, onChange, disabled }: Ch
         </TouchableOpacity>
       )
     })}
+  </View>
+)
+
+type ReviewRowProps = {
+  label: string
+  value: string
+  onEdit: () => void
+  last?: boolean
+}
+
+// One line of the review step. Edit jumps straight back to the step that
+// owns the field, so correcting something is one tap rather than a walk
+// backwards through the form.
+const ReviewRow = ({ label, value, onEdit, last }: ReviewRowProps) => (
+  <View style={[styles.reviewRow, last && styles.reviewRowLast]}>
+    <View style={styles.reviewBody}>
+      <Text style={styles.reviewLabel}>{label}</Text>
+      <Text style={styles.reviewValue} numberOfLines={2}>{value}</Text>
+    </View>
+    <TouchableOpacity
+      onPress={onEdit}
+      hitSlop={10}
+      accessibilityRole="button"
+      accessibilityLabel={`Edit ${label.toLowerCase()}`}
+    >
+      <Text style={styles.reviewEdit}>Edit</Text>
+    </TouchableOpacity>
   </View>
 )
 
@@ -267,6 +306,8 @@ const ReportScreen = () => {
   const [location, setLocation] = useState('')
   const [pin, setPin] = useState<Coordinate | null>(null)
   const [locationMode, setLocationMode] = useState<LocationMode>('area')
+  const [kind, setKind] = useState<Kind>('lost')
+  const [heldAt, setHeldAt] = useState('')
   const [building, setBuilding] = useState('')
   const [floor, setFloor] = useState('')
   const [room, setRoom] = useState('')
@@ -275,6 +316,14 @@ const ReportScreen = () => {
   const [saving, setSaving] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [attempted, setAttempted] = useState(false)
+  const [step, setStep] = useState(0)
+  const [restored, setRestored] = useState(false)
+  // Bumped to pan the map back. A counter, so pressing it twice still works
+  // after panning away again.
+  const [recenterKey, setRecenterKey] = useState(0)
+  // Nothing is written back until the first read has finished, so an empty
+  // form on mount cannot overwrite a draft before it has been restored.
+  const draftReady = useRef(false)
   const { scrolled, scrollProps } = useHeaderScroll()
   // Request to Join is the default, matching how every search worked before.
   const [visibility, setVisibility] = useState<Visibility>('request')
@@ -307,6 +356,24 @@ const ReportScreen = () => {
       void refreshFriends()
     }, [refreshFriends]),
   )
+
+  // Headings double as the step names, so the two can never disagree.
+  const found = kind === 'found'
+  // Approval always applies to a found item. Letting anyone claim a found
+  // wallet without the finder agreeing would be the wrong default, so the
+  // middle option is dropped rather than offered and ignored.
+  const visibilityOptions = found
+    ? VISIBILITY_OPTIONS.filter((o) => o.key !== 'request').map((o) =>
+      o.key === 'public'
+        ? { ...o, detail: 'Anyone can see it and say it is theirs. You approve.' }
+        : { ...o, detail: 'Only your friends can see it.' })
+    : VISIBILITY_OPTIONS
+  const STEPS = [
+    { title: found ? 'Where did you find it?' : 'Where did you lose it?', short: 'Where' },
+    { title: found ? 'What did you find?' : 'What did you lose?', short: 'What' },
+    { title: 'Review and post', short: 'Review' },
+  ]
+  const lastStep = STEPS.length - 1
 
   const titleMissing = attempted && !title.trim()
   const descriptionMissing = attempted && !description.trim()
@@ -380,8 +447,112 @@ const ReportScreen = () => {
     setImageBase64(null)
     setVisibility('request')
     setRadius(SEARCH_RADIUS.default)
+    setKind('lost')
+    setHeldAt('')
     setAttempted(false)
     setError('')
+  }
+
+  useEffect(() => {
+    let active = true
+    loadDraft().then((draft) => {
+      if (!active) {
+        draftReady.current = true
+        return
+      }
+      if (draft) {
+        setStep(draft.step)
+        setTitle(draft.title)
+        setDescription(draft.description)
+        setLocation(draft.location)
+        setBuilding(draft.building)
+        setFloor(draft.floor)
+        setRoom(draft.room)
+        setLocationMode(draft.locationMode as LocationMode)
+        setKind((draft.kind as Kind) ?? 'lost')
+        setHeldAt(draft.heldAt ?? '')
+        setRadius(draft.radius)
+        setVisibility(draft.visibility as Visibility)
+        if (draft.latitude != null && draft.longitude != null) {
+          setPin({ latitude: draft.latitude, longitude: draft.longitude })
+        }
+        setRestored(true)
+      }
+      draftReady.current = true
+    })
+    return () => { active = false }
+  }, [])
+
+  // Saved on every change rather than on leaving, because a backgrounded app
+  // does not reliably get a chance to run anything on the way out.
+  useEffect(() => {
+    if (!draftReady.current) return
+    const draft = {
+      step,
+      kind,
+      heldAt,
+      title,
+      description,
+      location,
+      building,
+      floor,
+      room,
+      locationMode,
+      latitude: pin?.latitude ?? null,
+      longitude: pin?.longitude ?? null,
+      radius,
+      visibility,
+    }
+    if (worthSaving(draft)) void saveDraft(draft)
+  }, [step, title, description, location, building, floor, room, locationMode, pin, radius, visibility])
+
+  const discardDraft = () => {
+    tapLight()
+    void clearDraft()
+    resetForm()
+    setStep(0)
+    setRestored(false)
+  }
+
+  // Reads the form back in plain words. Anything the person left blank says
+  // so rather than showing an empty row, because a silent gap on a review
+  // step looks like the field was lost.
+  const placeSummary = () => {
+    const parts = locationMode === 'exact'
+      ? [building.trim(), floor.trim() && `Floor ${floor.trim()}`, room.trim() && `Room ${room.trim()}`]
+      : [location.trim()]
+    const written = parts.filter(Boolean).join(', ')
+    if (written && pin) return `${written}, pin dropped`
+    if (written) return written
+    if (pin) return 'Pin dropped on the map'
+    return 'Not given'
+  }
+
+  // Only step 2 can block, because only title and description are required.
+  // Where stays optional, the way it was on the single page.
+  const stepBlocked = () =>
+    (step === 0 && found && !heldAt.trim()) ||
+    (step === 1 && (!title.trim() || !description.trim()))
+
+  const goNext = () => {
+    if (stepBlocked()) {
+      tapWarning()
+      setAttempted(true)
+      setError('')
+      return
+    }
+    tapLight()
+    setAttempted(false)
+    setError('')
+    setStep((n) => Math.min(n + 1, lastStep))
+    scrollRef.current?.scrollTo({ y: 0, animated: false })
+  }
+
+  const goBack = () => {
+    tapLight()
+    setError('')
+    setStep((n) => Math.max(n - 1, 0))
+    scrollRef.current?.scrollTo({ y: 0, animated: false })
   }
 
   const submitReport = async () => {
@@ -429,12 +600,20 @@ const ReportScreen = () => {
         // Request to Join is a public search that needs approval to join, the
         // way public searches always worked. Only the new Everyone skips it.
         visibility: visibility === 'friends' ? 'friends' : 'public',
-        requiresApproval: visibility !== 'public',
+        // A found item is always approved by the finder.
+        requiresApproval: found ? true : visibility !== 'public',
         searchRadius: radius,
+        kind,
+        // Only meaningful for a found item, and the database rejects a found
+        // report without it.
+        returnLocation: found ? heldAt.trim() : undefined,
       })
 
       tapSuccess()
       showToast('Report posted')
+      void clearDraft()
+      setRestored(false)
+      setStep(0)
       resetForm()
       router.push('/home')
     } catch (error) {
@@ -448,10 +627,24 @@ const ReportScreen = () => {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScreenHeader
-        title="Report a lost item"
+        title={STEPS[step].title}
+        subtitle={`Step ${step + 1} of ${STEPS.length}`}
         scrolled={scrolled}
+        onBack={step > 0 ? goBack : undefined}
+        backLabel={step > 0 ? STEPS[step - 1].short : undefined}
         actions={<HeaderButton icon="menu" label="Open menu" onPress={() => setMenuOpen(true)} />}
       />
+
+      {/* Not in the kit, which just shows Next. A three step form needs to
+          say how far along you are, so this is one segment per step. */}
+      <View style={styles.progress}>
+        {STEPS.map((s, i) => (
+          <View
+            key={s.short}
+            style={[styles.progressSegment, i <= step && styles.progressSegmentOn]}
+          />
+        ))}
+      </View>
 
       <ScrollView
         ref={scrollRef}
@@ -463,41 +656,101 @@ const ReportScreen = () => {
         {...scrollProps}
       >
         <View style={styles.column}>
-          {/* 1. Where: map, then a general area OR an exact spot */}
+          {/* Restoring silently looks like a bug when someone expected a
+              blank form, so it says so and offers a way to start over. */}
+          {restored ? (
+            <View style={styles.draftBar}>
+              <Ionicons name="document-text-outline" size={16} color={colors.marker} />
+              <Text style={styles.draftText}>
+                Picked up where you left off. Your photo needs adding again.
+              </Text>
+              <TouchableOpacity
+                onPress={discardDraft}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Discard this draft and start over"
+              >
+                <Text style={styles.link}>Discard</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+
+          {/* Step 1. Where: map, then a general area OR an exact spot */}
+          {step === 0 ? (
           <View style={styles.section}>
-            <View style={styles.sectionHead}>
-              <Text style={styles.sectionTitle} accessibilityRole="header">
-                Where did you lose it?
-              </Text>
-              <Text style={styles.sectionSub}>
-                {visibility === 'friends' ? 'Only friends' : 'People'} within{' '}
-                {formatRadius(radius)} of your pin get notified.
-              </Text>
+            <View style={styles.kindRow}>
+              {KINDS.map((option) => {
+                const on = kind === option.key
+                return (
+                  <TouchableOpacity
+                    key={option.key}
+                    style={[styles.kindChip, on && styles.kindChipOn]}
+                    disabled={saving}
+                    onPress={() => {
+                      tapLight()
+                      setKind(option.key)
+                      if (option.key === 'found' && visibility === 'request') setVisibility('public')
+                      setError('')
+                    }}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                  >
+                    <Ionicons
+                      name={option.icon}
+                      size={17}
+                      color={on ? colors.surface : colors.inkMid}
+                    />
+                    <Text style={[styles.kindText, on && styles.kindTextOn]} numberOfLines={1}>
+                      {option.label}
+                    </Text>
+                  </TouchableOpacity>
+                )
+              })}
             </View>
 
-            <View style={styles.mapCard} pointerEvents={saving ? 'none' : 'auto'}>
-              <View style={styles.map}>
-                <CampusMap
-                  pins={[]}
-                  selected={pin}
-                  // The circle around the dropped pin grows and shrinks with the slider.
-                  radiusMeters={radius}
-                  onMapPress={(coord) => { tapLight(); setPin(coord) }}
-                />
-              </View>
-              <View style={styles.mapFooter}>
+            {/* Edge to edge, the way the kit does it. Dropping a pin on a
+                240px card wedged inside 20px of padding was the fiddliest
+                thing in the form. The negative margin cancels the scroll
+                view's own padding so the map can reach both edges. */}
+            <View style={styles.mapWrap} pointerEvents={saving ? 'none' : 'auto'}>
+              <CampusMap
+                pins={[]}
+                selected={pin}
+                // The circle around the dropped pin grows and shrinks with the slider.
+                radiusMeters={radius}
+                onMapPress={(coord) => { tapLight(); setPin(coord) }}
+                // Back to the pin if there is one, otherwise back to Grounds.
+                recenterTo={pin ?? UVA_CENTER}
+                recenterZoom={pin ? 17 : 16}
+                recenterKey={recenterKey}
+              />
+
+              {/* Panning away from Grounds left no way back except pinching.
+                  Same circular control the Map tab uses. */}
+              <TouchableOpacity
+                style={styles.mapRecenter}
+                onPress={() => { tapLight(); setRecenterKey((n) => n + 1) }}
+                accessibilityRole="button"
+                accessibilityLabel={pin ? 'Centre the map on your pin' : 'Centre the map on Grounds'}
+              >
+                <Ionicons name={pin ? 'locate' : 'school-outline'} size={19} color={colors.ink} />
+              </TouchableOpacity>
+
+              {/* Floats on the map rather than sitting under it, so the map
+                  keeps its full height. */}
+              <View style={styles.mapHintPill} pointerEvents="box-none">
                 <Ionicons
                   name={pin ? 'pin' : 'pin-outline'}
-                  size={16}
+                  size={15}
                   color={pin ? colors.marker : colors.inkSoft}
                 />
-                <Text style={styles.mapHint}>
-                  {pin ? 'Pin placed. Tap the map to move it.' : 'Tap the map to drop a pin.'}
+                <Text style={styles.mapHint} numberOfLines={1}>
+                  {pin ? 'Pin placed. Tap to move it.' : 'Tap the map to drop a pin.'}
                 </Text>
                 {pin ? (
                   <TouchableOpacity
-                    onPress={() => setPin(null)}
-                    hitSlop={8}
+                    onPress={() => { tapLight(); setPin(null) }}
+                    hitSlop={10}
                     accessibilityRole="button"
                     accessibilityLabel="Clear pin"
                   >
@@ -507,6 +760,39 @@ const ReportScreen = () => {
               </View>
             </View>
 
+            <View style={styles.sectionHead}>
+              <Text style={styles.sectionSub}>
+                {found
+                  ? 'Drop a pin where you found it. Whoever lost it will recognize the spot.'
+                  : `${visibility === 'friends' ? 'Only friends' : 'People'} within ${formatRadius(radius)} of your pin get notified.`}
+              </Text>
+            </View>
+
+            {/* The one field a found item adds. The database requires it too,
+                because a report that is ready for pickup has to say where. */}
+            {found ? (
+              <Field
+                label="Where is it now?"
+                hint="A desk, an office, or with you. People need to know where to go."
+              >
+                <Input
+                  icon="cube-outline"
+                  editable={!saving}
+                  placeholder="Newcomb Hall information desk"
+                  value={heldAt}
+                  onChangeText={(text) => { setHeldAt(text); setError('') }}
+                  invalid={attempted && !heldAt.trim()}
+                  accessibilityLabel="Where the item is now"
+                />
+                {attempted && !heldAt.trim() ? (
+                  <Text style={styles.fieldError}>Say where someone can collect it</Text>
+                ) : null}
+              </Field>
+            ) : null}
+
+            {/* A found item has nobody to notify within a radius, because
+                nobody needs to go looking for it. */}
+            {found ? null : (
             <View style={styles.radiusBlock}>
               <View style={styles.labelRow}>
                 <Text style={styles.label}>Search radius</Text>
@@ -527,6 +813,7 @@ const ReportScreen = () => {
                 <Text style={styles.radiusScaleText}>{formatRadius(SEARCH_RADIUS.max)} · Wider</Text>
               </View>
             </View>
+            )}
 
             <Segmented
               options={LOCATION_MODES}
@@ -604,20 +891,16 @@ const ReportScreen = () => {
               </>
             )}
           </View>
+          ) : null}
 
-          <View style={styles.divider} />
-
-          {/* 2. What: name, description, then the photo last */}
+          {/* Step 2. What: name, description, then the photo last */}
+          {step === 1 ? (
           <View
             style={styles.section}
             onLayout={(e) => {
               detailsY.current = e.nativeEvent.layout.y
             }}
           >
-            <Text style={styles.sectionTitle} accessibilityRole="header">
-              What did you lose?
-            </Text>
-
             <Field
               label="Item name"
               hint="What someone would call it if they picked it up."
@@ -650,73 +933,110 @@ const ReportScreen = () => {
             </Field>
 
             <Field label="Photo" optional>
-              <View style={styles.photoRow}>
-                <View>
-                  <TouchableOpacity
-                    style={styles.photoTile}
-                    disabled={saving}
-                    onPress={() => void takePhoto()}
-                    accessibilityRole="button"
-                    accessibilityLabel={imageUri ? 'Replace with a new photo' : 'Take a photo'}
-                  >
-                    {imageUri ? (
-                      <Image source={{ uri: imageUri }} style={styles.photoImage} resizeMode="cover" />
-                    ) : (
-                      <Ionicons name="camera-outline" size={26} color={colors.marker} />
-                    )}
-                  </TouchableOpacity>
-                  {imageUri ? (
-                    <TouchableOpacity
-                      style={styles.photoRemove}
-                      disabled={saving}
-                      onPress={removePhoto}
-                      hitSlop={8}
-                      accessibilityRole="button"
-                      accessibilityLabel="Remove photo"
-                    >
-                      <Ionicons name="close" size={14} color={colors.surface} />
-                    </TouchableOpacity>
-                  ) : null}
-                </View>
-                {/* Two routes, not one. Tapping a vague "Add a photo" used to
-                    open the library, which is the wrong default for something
-                    you are standing in front of. */}
-                <View style={styles.photoText}>
-                  <TouchableOpacity
-                    style={styles.photoChoice}
-                    disabled={saving}
-                    onPress={() => void takePhoto()}
-                    accessibilityRole="button"
-                    accessibilityLabel="Take a photo"
-                  >
-                    <Ionicons name="camera" size={17} color={colors.marker} />
-                    <Text style={styles.photoChoiceText}>Take photo</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.photoChoice}
-                    disabled={saving}
-                    onPress={() => { tapLight(); void pickImage() }}
-                    accessibilityRole="button"
-                    accessibilityLabel="Choose a photo from your library"
-                  >
-                    <Ionicons name="images-outline" size={17} color={colors.marker} />
-                    <Text style={styles.photoChoiceText}>Upload</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
+              {/* One surface, not three. The box is the photo slot: empty it
+                  invites a shot, filled it is the preview. Tapping it takes a
+                  photo, because the usual case is standing in front of the
+                  thing. Uploading an older picture is the quieter case, so it
+                  is a text link rather than a third orange block. */}
+              <TouchableOpacity
+                style={[styles.photoSlot, imageUri && styles.photoSlotFilled]}
+                disabled={saving}
+                onPress={() => void takePhoto()}
+                accessibilityRole="button"
+                accessibilityLabel={imageUri ? 'Replace with a new photo' : 'Take a photo'}
+              >
+                {imageUri ? (
+                  <Image source={{ uri: imageUri }} style={styles.photoImage} resizeMode="cover" />
+                ) : (
+                  <>
+                    <View style={styles.photoBadge}>
+                      <Ionicons name="camera" size={22} color={colors.marker} />
+                    </View>
+                    <Text style={styles.photoTitle}>Take a photo</Text>
+                    <Text style={styles.photoSub}>Helps people recognize it</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+
+              {imageUri ? (
+                <TouchableOpacity
+                  style={styles.photoRemove}
+                  disabled={saving}
+                  onPress={() => { tapLight(); removePhoto() }}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Remove photo"
+                >
+                  <Ionicons name="close" size={15} color={colors.surface} />
+                </TouchableOpacity>
+              ) : null}
+
+              <TouchableOpacity
+                style={styles.photoLink}
+                disabled={saving}
+                onPress={() => { tapLight(); void pickImage() }}
+                accessibilityRole="button"
+                accessibilityLabel="Choose a photo from your library"
+              >
+                <Ionicons name="images-outline" size={15} color={colors.marker} />
+                <Text style={styles.link}>
+                  {imageUri ? 'Choose a different one' : 'or upload from your library'}
+                </Text>
+              </TouchableOpacity>
             </Field>
           </View>
+          ) : null}
 
-          {/* 3. Who can see it (signed-in users only; guests have no friends list) */}
-          {userId ? (
+          {step === 2 ? (
+            <View style={styles.review}>
+              <ReviewRow
+                label={found ? 'Found item' : 'Lost item'}
+                value={title.trim() || 'Not given'}
+                onEdit={() => setStep(1)}
+              />
+              <ReviewRow
+                label="Description"
+                value={description.trim() || 'Not given'}
+                onEdit={() => setStep(1)}
+              />
+              <ReviewRow
+                label="Photo"
+                value={imageUri ? 'Added' : 'None'}
+                onEdit={() => setStep(1)}
+              />
+              <ReviewRow
+                label="Where"
+                value={placeSummary()}
+                onEdit={() => setStep(0)}
+              />
+              {found ? (
+                <ReviewRow
+                  label="Where it is now"
+                  value={heldAt.trim() || 'Not given'}
+                  onEdit={() => setStep(0)}
+                  last
+                />
+              ) : (
+                <ReviewRow
+                  label="Notify within"
+                  value={formatRadius(radius)}
+                  onEdit={() => setStep(0)}
+                  last
+                />
+              )}
+            </View>
+          ) : null}
+
+          {/* Step 3. Who can see it (signed-in users only; guests have no
+              friends list, so they only get the summary above) */}
+          {step === 2 && userId ? (
             <>
-              <View style={styles.divider} />
               <View style={styles.section}>
                 <Text style={styles.sectionTitle} accessibilityRole="header">
                   Who can see this?
                 </Text>
                 <ChoiceList
-                  options={VISIBILITY_OPTIONS}
+                  options={visibilityOptions}
                   value={visibility}
                   onChange={(next) => {
                     setVisibility(next)
@@ -748,9 +1068,13 @@ const ReportScreen = () => {
             </>
           ) : null}
 
-          <Text style={styles.note}>
-            Reports stay active for 24 hours. Extend or close yours from My Reports.
-          </Text>
+          {step === 2 ? (
+            <Text style={styles.note}>
+              {found
+                ? 'Found items stay up until someone claims them. Close yours from My Reports.'
+                : 'Reports stay active for 24 hours. Extend or close yours from My Reports.'}
+            </Text>
+          ) : null}
         </View>
       </ScrollView>
 
@@ -765,12 +1089,14 @@ const ReportScreen = () => {
           <TouchableOpacity
             style={[styles.button, saving && styles.buttonDisabled]}
             disabled={saving}
-            onPress={submitReport}
+            onPress={step === lastStep ? submitReport : goNext}
             accessibilityRole="button"
             accessibilityState={{ busy: saving, disabled: saving }}
           >
             {saving ? <ActivityIndicator size="small" color={colors.surface} /> : null}
-            <Text style={styles.buttonText}>{saving ? 'Posting…' : 'Post report'}</Text>
+            <Text style={styles.buttonText}>
+              {step === lastStep ? (saving ? 'Posting…' : 'Post report') : 'Next'}
+            </Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -787,6 +1113,118 @@ const styles = StyleSheet.create({
   // Only the inset above the header is navy.
   safeArea: { flex: 1, backgroundColor: colors.ink },
 
+
+  // One segment per step, sitting on the navy so it reads as part of the
+  // header rather than as content.
+  progress: {
+    flexDirection: 'row',
+    gap: 4,
+    paddingHorizontal: 16,
+    paddingBottom: 10,
+    backgroundColor: colors.ink,
+  },
+  progressSegment: {
+    flex: 1,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: 'rgba(255,255,255,0.22)',
+  },
+  progressSegmentOn: { backgroundColor: colors.marker },
+
+  // Review step
+  review: {
+    ...shadow.card,
+    backgroundColor: colors.surface,
+    borderRadius: layout.radiusLg,
+    paddingHorizontal: 14,
+    marginBottom: 20,
+  },
+  reviewRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 13,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  reviewRowLast: { borderBottomWidth: 0 },
+  reviewBody: { flex: 1, gap: 2 },
+  reviewLabel: { ...font.medium, fontSize: 11, color: colors.inkSoft, letterSpacing: 0.4 },
+  reviewValue: { ...font.semibold, fontSize: 14, color: colors.ink, lineHeight: 19 },
+  reviewEdit: { ...font.semibold, fontSize: 13, color: colors.marker },
+
+  draftBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    backgroundColor: colors.markerSoft,
+    borderRadius: layout.radius,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+    marginBottom: 16,
+  },
+  draftText: { ...font.medium, flex: 1, fontSize: 13, color: colors.ink, lineHeight: 18 },
+
+  // Lost or found. Filled when chosen rather than outlined, because this is
+  // the one decision on the page that changes every field under it.
+  kindRow: { flexDirection: 'row', gap: 9, marginBottom: 16 },
+  kindChip: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    borderRadius: RADIUS,
+    backgroundColor: colors.background,
+  },
+  kindChipOn: { backgroundColor: colors.ink },
+  kindText: { ...font.semibold, fontSize: 13, color: colors.inkMid },
+  kindTextOn: { color: colors.surface },
+
+  // Photo
+  photoSlot: {
+    height: 150,
+    borderRadius: 14,
+    backgroundColor: colors.markerSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    overflow: 'hidden',
+  },
+  // Taller once there is something to look at, and no tint behind the image.
+  photoSlotFilled: { height: 200, backgroundColor: colors.background, gap: 0 },
+  photoImage: { width: '100%', height: '100%' },
+  photoBadge: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 6,
+  },
+  photoTitle: { ...font.semibold, fontSize: 15, color: colors.ink },
+  photoSub: { ...font.regular, fontSize: 13, color: colors.inkMid },
+  photoRemove: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: 'rgba(35, 45, 75, 0.78)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  photoLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+  },
 
   // Scroll body
   scroll: { flex: 1, backgroundColor: colors.surface },
@@ -855,22 +1293,42 @@ const styles = StyleSheet.create({
   // view that clips its children stops touches reaching the native map
   // underneath, which killed dragging and dropping a pin. A hairline gives
   // the card its edge back and cannot interfere with the map's gestures.
-  mapCard: {
-    borderRadius: 14,
+  // -20 cancels scrollContent's paddingHorizontal so the map reaches both
+  // edges. No border radius and no border: at full width a rounded card
+  // would read as a card again. Deliberately no shadow either, because
+  // elevation on a view wrapping a native MapView eats its touches.
+  mapWrap: {
+    height: 380,
+    marginHorizontal: -20,
+    marginTop: -12,
+    backgroundColor: colors.background,
     overflow: 'hidden',
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
   },
-  map: { height: 240 },
-  mapFooter: {
+  mapRecenter: {
+    position: 'absolute',
+    right: 16,
+    bottom: 84,
+    zIndex: 1000,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mapHintPill: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    bottom: 26,
+    zIndex: 1000,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    borderRadius: 10,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
   },
   mapHint: { ...font.medium, flex: 1, fontSize: 13, color: colors.inkMid },
   link: { ...font.semibold, fontSize: 14, color: colors.marker },
@@ -948,45 +1406,6 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
   },
   suggestText: { ...font.semibold, fontSize: 13, color: colors.marker },
-
-  // Photo
-  photoRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  photoTile: {
-    width: 76,
-    height: 76,
-    borderRadius: 14,
-    backgroundColor: colors.markerSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  photoImage: { width: '100%', height: '100%' },
-  photoRemove: {
-    position: 'absolute',
-    top: -6,
-    right: -6,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: colors.ink,
-    borderWidth: 2,
-    borderColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  photoText: { flex: 1, gap: 8 },
-  photoChoice: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: colors.markerSoft,
-    borderRadius: 9,
-    paddingVertical: 11,
-    paddingHorizontal: 13,
-  },
-  photoChoiceText: { ...font.semibold, fontSize: 14, color: colors.marker },
-  photoTitle: { ...font.semibold, fontSize: 15, color: colors.ink },
-  photoSub: { ...font.regular, fontSize: 13, color: colors.inkMid },
 
   note: {
     ...font.regular,

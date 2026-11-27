@@ -38,6 +38,8 @@ export default function CampusMap({
     selected,
     onMapPress,
     userLocation,
+    recenterTo,
+    recenterZoom,
     recenterKey,
 }: CampusMapProps) {
     const mapRef = useRef<MapView>(null);
@@ -62,12 +64,16 @@ export default function CampusMap({
     // Pans when the locate button is pressed. Keyed on a counter so a second
     // press recentres even though the coordinate has not changed.
     useEffect(() => {
-        if (!recenterKey || !userLocation) return;
+        const target = recenterTo ?? userLocation;
+        if (!recenterKey || !target) return;
+        // Deltas rather than a zoom level on native. 0.004 is roughly the
+        // zoom 17 the web build uses; a wider recenterZoom opens it out.
+        const delta = recenterZoom && recenterZoom < 17 ? 0.009 : 0.004;
         mapRef.current?.animateToRegion(
-            { ...userLocation, latitudeDelta: 0.004, longitudeDelta: 0.004 },
+            { ...target, latitudeDelta: delta, longitudeDelta: delta },
             600,
         );
-    }, [recenterKey, userLocation]);
+    }, [recenterKey, recenterTo, recenterZoom, userLocation]);
 
     return (
         <MapView

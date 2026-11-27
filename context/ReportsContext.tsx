@@ -28,6 +28,8 @@ export type Report = {
   visibility: 'public' | 'friends'
   /** Whether the owner approves each join request ("Request to Join"). */
   requiresApproval: boolean
+  /** 'lost' is someone missing an item, 'found' is someone holding one. */
+  kind: 'lost' | 'found'
 }
 
 export type JoinRequest = {
@@ -55,6 +57,10 @@ type NewReportInput = {
   searchRadius?: number
   /** True for "Request to Join": the owner approves each helper. */
   requiresApproval?: boolean
+  /** Defaults to 'lost'. A 'found' report is born ready for pickup. */
+  kind?: 'lost' | 'found'
+  /** Where a found item is right now. Required by the database for 'found'. */
+  returnLocation?: string
 }
 
 type ReportsContextType = {
@@ -232,6 +238,12 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
         // False lets join requests through without the owner approving them.
         // Defaults to true, the original behavior. Added with Claude on 2026-11-20.
         requires_approval: input.requiresApproval ?? true,
+        // A found report is born ready for pickup. status, dropped_off_by and
+        // dropped_off_at are set by a database trigger rather than sent from
+        // here, so a client cannot post straight into 'resolved' or credit a
+        // drop-off to somebody else. Added with Claude on 2026-11-27.
+        kind: input.kind ?? 'lost',
+        return_location: input.returnLocation?.trim() || null,
       }).select().single()
       if (error) throw error
       if (owner === currentUser.current) {

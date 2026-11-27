@@ -5,7 +5,7 @@ import type { Report } from '../context/ReportsContext'
 import { useFavorites } from '../context/FavoritesContext'
 import { useToast } from '../context/ToastContext'
 import { shareReport } from '../lib/share'
-import { STATE_COLOR, STATE_LABEL, STATE_TINT, stateOf, timeLeft } from '../lib/reportState'
+import { STATE_COLOR, STATE_LABEL, STATE_TINT, labelOf, stateOf, timeLeft } from '../lib/reportState'
 import { tapLight, tapSuccess } from '../lib/haptics'
 import { colors, layout, shadow } from '../theme/colors'
 import { font } from '../theme/type'
@@ -94,7 +94,7 @@ const ReportTile = ({ report }: Props) => {
         <Text style={[styles.stripText, { color: STATE_COLOR[state] }]} numberOfLines={1}>
           {state === 'active' || state === 'urgent'
             ? `${STATE_LABEL[state]} · ${timeLeft(report.expiresAt)}`
-            : STATE_LABEL[state]}
+            : labelOf(report)}
         </Text>
       </View>
     </View>

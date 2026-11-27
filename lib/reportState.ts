@@ -16,6 +16,16 @@ export function stateOf(report: Report): ReportState {
   return 'active'
 }
 
+// A found item and a lost item that has been handed in are both
+// 'ready_for_pickup', and they are not the same thing. One is "somebody found
+// this, is it yours", the other is "your item is waiting for you". The state
+// is shared, the wording should not be.
+export function labelOf(report: Report) {
+  const state = stateOf(report)
+  if (state === 'ready_for_pickup' && report.kind === 'found') return 'Found'
+  return STATE_LABEL[state]
+}
+
 export function timeLeft(expiresAt: Date) {
   const ms = expiresAt.getTime() - Date.now()
   if (ms <= 0) return 'Expired'

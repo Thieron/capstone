@@ -80,12 +80,16 @@ function ClickToPlace({ onMapPress }: { onMapPress: (coord: Coordinate) => void 
 
 // Pans when the locate button is pressed. Keyed on a counter so a second
 // press recentres even though the coordinate has not changed.
-function Recenter({ target, trigger }: { target?: Coordinate | null; trigger?: number }) {
+function Recenter({ target, trigger, zoom = 17 }: {
+    target?: Coordinate | null;
+    trigger?: number;
+    zoom?: number;
+}) {
     const map = useMap();
     useEffect(() => {
         if (!trigger || !target) return;
-        map.flyTo([target.latitude, target.longitude], 17, { duration: 0.7 });
-    }, [trigger, target, map]);
+        map.flyTo([target.latitude, target.longitude], zoom, { duration: 0.7 });
+    }, [trigger, target, zoom, map]);
     return null;
 }
 
@@ -96,6 +100,8 @@ export default function CampusMap({
     selected,
     onMapPress,
     userLocation,
+    recenterTo,
+    recenterZoom,
     recenterKey,
 }: CampusMapProps) {
     return (
@@ -194,7 +200,11 @@ export default function CampusMap({
                 </>
             ) : null}
 
-            <Recenter target={userLocation} trigger={recenterKey} />
+            <Recenter
+                target={recenterTo ?? userLocation}
+                trigger={recenterKey}
+                zoom={recenterZoom}
+            />
         </MapContainer>
     );
 }

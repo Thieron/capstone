@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import type { Report } from '../context/ReportsContext'
 import {
   STATE_COLOR,
-  STATE_LABEL,
+  labelOf,
   STATE_TINT,
   stateOf,
   timeLeft,
@@ -51,7 +51,7 @@ export default function ReportCard({ report, showStatus, footer }: Props) {
               {showStatus ? (
                 <View style={[styles.pill, { backgroundColor: STATE_TINT[state] }]}>
                   <Text style={[styles.pillText, { color: STATE_COLOR[state] }]}>
-                    {STATE_LABEL[state]}
+                    {labelOf(report)}
                   </Text>
                 </View>
               ) : null}

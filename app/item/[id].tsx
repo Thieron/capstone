@@ -18,7 +18,7 @@ import { tapLight, tapSuccess } from '../../lib/haptics'
 import ScreenHeader, { HeaderButton, useHeaderScroll } from '../../components/ScreenHeader'
 import { colors, layout, shadow } from '../../theme/colors'
 import { font } from '../../theme/type'
-import { STATE_COLOR, STATE_LABEL, STATE_TINT, stateOf, timeLeft } from '../../lib/reportState'
+import { STATE_COLOR, STATE_TINT, labelOf, stateOf, timeLeft } from '../../lib/reportState'
 
 // Detail view for a single lost item report.
 // Searchers request to join here, owners approve or decline.
@@ -88,6 +88,9 @@ const ItemDetail = () => {
   const [actionError, setActionError] = useState<string | null>(null)
   const acting = useRef(false)
   const message = (requestId: string) => router.push(`/chat/${requestId}`)
+  // A found report is someone holding an item, so every "search" and "join"
+  // on this page becomes a claim.
+  const found = report?.kind === 'found'
 
   useFocusEffect(useCallback(() => {
     setActionError(null)
@@ -179,7 +182,11 @@ const ItemDetail = () => {
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       {/* The item's own name is the heading in the body, so the header just
           says what kind of page this is, the way the kit does. */}
-      <ScreenHeader title="Lost item" scrolled={scrolled} onBack={goBack} />
+      <ScreenHeader
+        title={found ? 'Found item' : 'Lost item'}
+        scrolled={scrolled}
+        onBack={goBack}
+      />
 
       <ScrollView
         {...scrollProps}
@@ -223,7 +230,7 @@ const ItemDetail = () => {
                 before the title instead of being buried in a table. */}
             <View style={[styles.statusChip, { backgroundColor: STATE_TINT[state] }]}>
               <Text style={[styles.statusChipText, { color: STATE_COLOR[state] }]}>
-                {STATE_LABEL[state]}
+                {labelOf(report)}
               </Text>
             </View>
           </View>
@@ -331,7 +338,9 @@ const ItemDetail = () => {
 
           {!isOwner && !userId ? (
             <TouchableOpacity style={styles.joinButton} onPress={() => router.push('/')}>
-              <Text style={styles.joinButtonText}>Log in to join this search</Text>
+              <Text style={styles.joinButtonText}>
+                {found ? 'Log in to claim this' : 'Log in to join this search'}
+              </Text>
             </TouchableOpacity>
           ) : null}
 
@@ -358,31 +367,46 @@ const ItemDetail = () => {
           ) : null}
 
           {!isOwner && userId && !mine && !requestsLoading && !requestsError ? (
-            report.status === 'active' && report.expiresAt.getTime() > Date.now() ? (
+            (found
+              ? report.status !== 'resolved'
+              : report.status === 'active' && report.expiresAt.getTime() > Date.now()
+            ) ? (
               <TouchableOpacity style={[styles.joinButton, busy && styles.disabled]} disabled={busy}
                 onPress={() => void act(joinSearch)}>
                 <Text style={styles.joinButtonText}>
-                  {needsApproval
-                    ? busy ? 'Sending…' : 'Request to join this search'
-                    : busy ? 'Joining…' : 'Join this search'}
+                  {found
+                    ? busy ? 'Sending…' : 'This might be mine'
+                    : needsApproval
+                      ? busy ? 'Sending…' : 'Request to join this search'
+                      : busy ? 'Joining…' : 'Join this search'}
                 </Text>
               </TouchableOpacity>
-            ) : <Text style={styles.sectionNote}>This search is no longer accepting requests.</Text>
+            ) : (
+              <Text style={styles.sectionNote}>
+                {found
+                  ? 'This item has already been returned.'
+                  : 'This search is no longer accepting requests.'}
+              </Text>
+            )
           ) : null}
 
           {isOwner ? (
             <>
               <Text style={styles.sectionHeading}>
-                {needsApproval ? 'Search requests' : 'Searchers'} ({requests.length})
+                {found ? 'Claims' : needsApproval ? 'Search requests' : 'Searchers'} ({requests.length})
               </Text>
               <Text style={styles.sectionNote}>
-                {needsApproval
-                  ? 'Approve someone to let them join your search.'
-                  : 'Anyone can join this search. They can message you right away.'}
+                {found
+                  ? 'Approve someone to open a chat and arrange handing it over.'
+                  : needsApproval
+                    ? 'Approve someone to let them join your search.'
+                    : 'Anyone can join this search. They can message you right away.'}
               </Text>
               {!requestsLoading && !requestsError && requests.length === 0 ? (
                 <Text style={styles.empty}>
-                  {needsApproval ? 'No one has asked to join yet.' : 'No one has joined yet.'}
+                  {found
+                    ? 'Nobody has claimed this yet.'
+                    : needsApproval ? 'No one has asked to join yet.' : 'No one has joined yet.'}
                 </Text>
               ) : null}
               {requests.map((q) => (
