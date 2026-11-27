@@ -15,6 +15,10 @@ export type SwipeAction = {
 
 type Props = {
   actions: SwipeAction[]
+  // How much of the bottom to leave alone. The child's own marginBottom sits
+  // inside this wrapper, so without it the actions stretch past the visible
+  // card and show as a coloured sliver underneath.
+  bottomInset?: number
   children: React.ReactNode
 }
 
@@ -24,7 +28,7 @@ const WIDTH = 78
 // react-native-gesture-handler, because the app has neither that nor
 // reanimated installed and a swipe is not worth two native dependencies and
 // a rebuild.
-const SwipeRow = ({ actions, children }: Props) => {
+const SwipeRow = ({ actions, bottomInset = 0, children }: Props) => {
   const open = WIDTH * actions.length
   const slide = useRef(new Animated.Value(0)).current
   const offset = useRef(0)
@@ -78,7 +82,7 @@ const SwipeRow = ({ actions, children }: Props) => {
   return (
     <View style={styles.wrap}>
       {/* Sits underneath and does not move, so the row slides off it. */}
-      <View style={styles.actions} pointerEvents="box-none">
+      <View style={[styles.actions, { bottom: bottomInset }]} pointerEvents="box-none">
         {actions.map((action) => (
           <TouchableOpacity
             key={action.label}
