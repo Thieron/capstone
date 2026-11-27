@@ -33,7 +33,11 @@ const PushResponseHandler = () => {
     const reportId = typeof data.reportId === 'string' ? data.reportId : null
 
     if (notificationId) void markRead(notificationId).catch(() => { })
-    router.push(reportId ? `/item/${reportId}` : '/notifications')
+    // An expiry reminder asks you to extend, and Extend lives on My reports.
+    // Opening the item page would be the one screen without the button the
+    // notification just told you to press.
+    if (data.type === 'report_expiring') router.push('/mine')
+    else router.push(reportId ? `/item/${reportId}` : '/notifications')
     // So the same tap isn't replayed on the next launch.
     void Notifications.clearLastNotificationResponseAsync().catch(() => { })
   }, [response, userId, pathname])

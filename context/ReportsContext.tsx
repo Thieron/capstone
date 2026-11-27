@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, Re
 import { toSearchRequest } from '../lib/searchRequests'
 import { supabase } from '../lib/supabase'
 import { reportError, toReport, uploadReportPhoto, type ReportRow } from '../lib/reports'
+import { cancelExpiryReminder, syncExpiryReminder } from '../lib/expiryReminder'
 import { SEARCH_RADIUS, clampRadius } from '../lib/searchRadius'
 
 export type Report = {
@@ -248,6 +249,9 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
       if (error) throw error
       if (owner === currentUser.current) {
         setReports((previous) => [toReport(data), ...previous.filter((report) => report.id !== data.id)])
+        // Reminds the owner a few hours before the search expires. Found
+        // reports are skipped inside, since they have no clock.
+        void syncExpiryReminder(toReport(data))
         // Reload after saving so a pending initial fetch cannot erase this report.
         await refreshReports()
       }
@@ -265,6 +269,8 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
     if (error) throw error
     if (owner === currentUser.current) {
       setReports((previous) => previous.map((report) => report.id === id ? toReport(data) : report))
+      // Extending moves the reminder, resolving cancels it.
+      void syncExpiryReminder(toReport(data))
       await refreshReports()
     }
   }
@@ -280,6 +286,8 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
     if (owner === currentUser.current) {
       ++generation.current
       ++requestGeneration.current
+      // Nothing left to remind anyone about.
+      void cancelExpiryReminder(id)
       setReports((previous) => previous.filter((report) => report.id !== id))
       setRequests((previous) => previous.filter((request) => request.reportId !== id))
       setLoading(false)
@@ -303,6 +311,12 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
     const { error } = await supabase.rpc('reopen_report_search', { report_id_input: id })
     if (error) throw error
     await refreshReports()
+    // Reopening starts a fresh 24 hours, so the reminder moves with it. The
+    // row is read back rather than taken from state, because the new expiry
+    // is set by the RPC and `reports` is stale inside this closure.
+    const { data: reopened } = await supabase
+      .from('lost_reports').select().eq('id', id).single()
+    if (reopened) void syncExpiryReminder(toReport(reopened))
   }
 
   const resolveReport = (id: string) => updateReport(id, { status: 'resolved' })
