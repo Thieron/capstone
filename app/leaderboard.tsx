@@ -194,7 +194,7 @@ const Leaderboard = () => {
                   style={[styles.row, isMe && styles.rowMe]}
                   onPress={() => openProfile(row.ownerId)}
                   accessibilityRole="button"
-                  accessibilityLabel={`View ${displayNameFor(row, userId)}'s profile`}
+                  accessibilityLabel={`View ${displayNameFor(row)}'s profile`}
                 >
                   <View style={[styles.rankChip, podium ? { backgroundColor: podium } : null]}>
                     <Text style={[styles.rankText, podium ? styles.rankTextPodium : null]}>
@@ -203,13 +203,13 @@ const Leaderboard = () => {
                   </View>
                   <Avatar
                     uri={row.avatarUrl}
-                    name={displayNameFor(row, userId)}
+                    name={displayNameFor(row)}
                     size={34}
                     style={styles.rowAvatar}
                   />
                   <View style={styles.rowBody}>
                     <Text style={[styles.rowName, isMe && styles.rowNameMe]} numberOfLines={1}>
-                      {displayNameFor(row, userId)}
+                      {displayNameFor(row)}
                     </Text>
                     <View style={styles.metaRow}>
                       <Text style={styles.rowMeta}>
