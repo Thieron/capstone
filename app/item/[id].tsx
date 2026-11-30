@@ -134,10 +134,16 @@ const ItemDetail = () => {
     if (!report) return
     await requestToJoin(report.id)
     try {
+      // A found report is somebody holding an item, so this is a claim on
+      // their item and not a request to help them look for one. The type
+      // differs too, so the stored row says which thing happened rather than
+      // leaving the wording to carry it alone.
       await notifyUser({
         userId: report.ownerId,
-        type: 'join_request',
-        title: needsApproval ? `${myName} wants to join your search` : `${myName} joined your search`,
+        type: found ? 'claim_request' : 'join_request',
+        title: found
+          ? (needsApproval ? `${myName} says this might be theirs` : `${myName} claimed this item`)
+          : (needsApproval ? `${myName} wants to join your search` : `${myName} joined your search`),
         body: report.title,
         reportId: report.id,
       })
@@ -157,7 +163,9 @@ const ItemDetail = () => {
       await notifyUser({
         userId: requesterId,
         type: approved ? 'request_approved' : 'request_declined',
-        title: approved ? 'Your request to join was approved' : 'Your request to join was declined',
+        title: found
+          ? (approved ? 'Your claim was approved' : 'Your claim was declined')
+          : (approved ? 'Your request to join was approved' : 'Your request to join was declined'),
         body: report.title,
         reportId: report.id,
       })
@@ -180,23 +188,25 @@ const ItemDetail = () => {
       await notifyUser({
         userId: requesterId,
         type: 'request_removed',
-        title: 'You were removed from a search',
+        title: found ? 'Your claim was withdrawn' : 'You were removed from a search',
         body: report.title,
         reportId: report.id,
       })
     } catch (error) {
       showToast(`Could not notify ${name}: ${reportError(error)}`)
     }
-    showToast(`Removed ${name}`)
+    showToast(found ? `Withdrew ${name}'s claim` : `Removed ${name}`)
   }
 
   const confirmRemove = (requestId: string, requesterId: string, name: string) => {
-    const message = `Remove ${name} from this search? They lose the chat and can no longer mark the item dropped off.`
+    const message = found
+      ? `Withdraw ${name}'s claim? They lose the chat and the item goes back to unclaimed.`
+      : `Remove ${name} from this search? They lose the chat and can no longer mark the item dropped off.`
     if (Platform.OS === 'web') {
       if (web.confirm?.(message) ?? true) void act(() => removeSearcher(requestId, requesterId, name))
       return
     }
-    Alert.alert('Remove searcher', message, [
+    Alert.alert(found ? 'Withdraw claim' : 'Remove searcher', message, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Remove',
@@ -501,7 +511,9 @@ const ItemDetail = () => {
                       accessibilityLabel={`Let ${q.requesterName} back in`}
                       onPress={() => void act(() => decideRequest(q.id, q.requesterId, true))}
                     >
-                      <Text style={styles.approveText}>Let back in</Text>
+                      <Text style={styles.approveText}>
+                        {found ? 'Accept claim' : 'Let back in'}
+                      </Text>
                     </TouchableOpacity>
                   ) : null}
                   {q.status === 'approved' ? (
@@ -521,7 +533,9 @@ const ItemDetail = () => {
                         style={[styles.action, styles.decline, busy && styles.disabled]}
                         onPress={() => confirmRemove(q.id, q.requesterId, q.requesterName)}
                       >
-                        <Text style={styles.declineText}>Remove</Text>
+                        <Text style={styles.declineText}>
+                          {found ? 'Withdraw' : 'Remove'}
+                        </Text>
                       </TouchableOpacity>
                     </View>
                   ) : null}
