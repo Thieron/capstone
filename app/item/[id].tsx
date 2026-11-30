@@ -488,6 +488,22 @@ const ItemDetail = () => {
                       </TouchableOpacity>
                     </View>
                   ) : null}
+                  {/* A declined or removed person can be let back in. The
+                      unique constraint on (report_id, requester_id) means
+                      they cannot ask twice, so without this the owner's
+                      first no would be final and removing somebody would be
+                      permanent. */}
+                  {q.status === 'declined' ? (
+                    <TouchableOpacity
+                      disabled={busy}
+                      style={[styles.action, styles.approve, busy && styles.disabled]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Let ${q.requesterName} back in`}
+                      onPress={() => void act(() => decideRequest(q.id, q.requesterId, true))}
+                    >
+                      <Text style={styles.approveText}>Let back in</Text>
+                    </TouchableOpacity>
+                  ) : null}
                   {q.status === 'approved' ? (
                     <View style={styles.requestActions}>
                       <TouchableOpacity
