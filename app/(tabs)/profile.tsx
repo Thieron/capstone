@@ -369,6 +369,12 @@ const Profile = () => {
                   accessibilityRole="button"
                   accessibilityLabel={isGuest ? 'Display name' : 'Edit display name'}
                 >
+                  {/* A spacer the same width as the pencil, so the name sits
+                      on the centre line rather than being pushed left by half
+                      the icon. The row centres its contents as a group, which
+                      is not the same thing, and the offset shows against the
+                      avatar and the line below it. */}
+                  {isGuest ? null : <View style={styles.namePencilSpacer} />}
                   <Text style={styles.name}>{name}</Text>
                   {isGuest ? null : (
                     <Ionicons name="pencil" size={14} color={colors.inkSoft} />
@@ -597,6 +603,7 @@ const styles = StyleSheet.create({
   },
   name: { ...font.bold, fontSize: 23, color: colors.ink, letterSpacing: -0.4 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 12 },
+  namePencilSpacer: { width: 14 },
   cameraPip: {
     position: 'absolute',
     right: -2,
