@@ -20,6 +20,7 @@ export type ReportRow = {
   image_path: string | null
   created_at: string
   expires_at: string
+  extended_at?: string | null
   status: 'active' | 'ready_for_pickup' | 'resolved'
   // Per-report search radius in meters. Added with Claude on 2026-11-20.
   search_radius_m?: number | null
@@ -51,6 +52,8 @@ export function toReport(row: ReportRow) {
       : null,
     createdAt: new Date(row.created_at),
     expiresAt: new Date(row.expires_at),
+    // When the owner used their one extension, or null if they have not.
+    extendedAt: row.extended_at ? new Date(row.extended_at) : null,
     status: row.status,
     // The radius the report was saved with. Older reports keep theirs, even
     // above today's 200 m limit; 150 m covers rows without the column.
