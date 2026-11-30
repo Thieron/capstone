@@ -1,7 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import NotifyReturn from '../../components/NotifyReturn'
 import { reportError } from '../../lib/reports'
-import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import {
+  Alert,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native'
+
+// Alert buttons do not render on the web build, so the browser dialog
+// stands in there. Same approach as the friends list.
+type WebConfirm = { confirm?: (message: string) => boolean }
+const web = globalThis as unknown as WebConfirm
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
@@ -120,10 +134,16 @@ const ItemDetail = () => {
     if (!report) return
     await requestToJoin(report.id)
     try {
+      // A found report is somebody holding an item, so this is a claim on
+      // their item and not a request to help them look for one. The type
+      // differs too, so the stored row says which thing happened rather than
+      // leaving the wording to carry it alone.
       await notifyUser({
         userId: report.ownerId,
-        type: 'join_request',
-        title: needsApproval ? `${myName} wants to join your search` : `${myName} joined your search`,
+        type: found ? 'claim_request' : 'join_request',
+        title: found
+          ? (needsApproval ? `${myName} says this might be theirs` : `${myName} claimed this item`)
+          : (needsApproval ? `${myName} wants to join your search` : `${myName} joined your search`),
         body: report.title,
         reportId: report.id,
       })
@@ -143,13 +163,57 @@ const ItemDetail = () => {
       await notifyUser({
         userId: requesterId,
         type: approved ? 'request_approved' : 'request_declined',
-        title: approved ? 'Your request to join was approved' : 'Your request to join was declined',
+        title: found
+          ? (approved ? 'Your claim was approved' : 'Your claim was declined')
+          : (approved ? 'Your request to join was approved' : 'Your request to join was declined'),
         body: report.title,
         reportId: report.id,
       })
     } catch (error) {
       showToast(`Could not notify the requester: ${reportError(error)}`)
     }
+  }
+
+  // Removing someone who was approved. declineRequest already writes the
+  // status; until now the policy refused it on anything but a pending row.
+  //
+  // Everything that gates on status = 'approved' follows from this on its
+  // own. They lose the chat, the thread leaves their inbox, they can no
+  // longer confirm a drop-off, and on a friends-only report they lose read
+  // access. Their XP for joining stays, because they did join.
+  const removeSearcher = async (requestId: string, requesterId: string, name: string) => {
+    if (!report) return
+    await declineRequest(requestId)
+    try {
+      await notifyUser({
+        userId: requesterId,
+        type: 'request_removed',
+        title: found ? 'Your claim was withdrawn' : 'You were removed from a search',
+        body: report.title,
+        reportId: report.id,
+      })
+    } catch (error) {
+      showToast(`Could not notify ${name}: ${reportError(error)}`)
+    }
+    showToast(found ? `Withdrew ${name}'s claim` : `Removed ${name}`)
+  }
+
+  const confirmRemove = (requestId: string, requesterId: string, name: string) => {
+    const message = found
+      ? `Withdraw ${name}'s claim? They lose the chat and the item goes back to unclaimed.`
+      : `Remove ${name} from this search? They lose the chat and can no longer mark the item dropped off.`
+    if (Platform.OS === 'web') {
+      if (web.confirm?.(message) ?? true) void act(() => removeSearcher(requestId, requesterId, name))
+      return
+    }
+    Alert.alert(found ? 'Withdraw claim' : 'Remove searcher', message, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: () => void act(() => removeSearcher(requestId, requesterId, name)),
+      },
+    ])
   }
 
   if (!report) {
@@ -434,10 +498,46 @@ const ItemDetail = () => {
                       </TouchableOpacity>
                     </View>
                   ) : null}
-                  {q.status === 'approved' ? (
-                    <TouchableOpacity accessibilityRole="button" style={styles.joinButton} onPress={() => message(q.id)}>
-                      <Text style={styles.joinButtonText}>Message</Text>
+                  {/* A declined or removed person can be let back in. The
+                      unique constraint on (report_id, requester_id) means
+                      they cannot ask twice, so without this the owner's
+                      first no would be final and removing somebody would be
+                      permanent. */}
+                  {q.status === 'declined' ? (
+                    <TouchableOpacity
+                      disabled={busy}
+                      style={[styles.action, styles.approve, busy && styles.disabled]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Let ${q.requesterName} back in`}
+                      onPress={() => void act(() => decideRequest(q.id, q.requesterId, true))}
+                    >
+                      <Text style={styles.approveText}>
+                        {found ? 'Accept claim' : 'Let back in'}
+                      </Text>
                     </TouchableOpacity>
+                  ) : null}
+                  {q.status === 'approved' ? (
+                    <View style={styles.requestActions}>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        disabled={busy}
+                        style={[styles.action, styles.approve, busy && styles.disabled]}
+                        onPress={() => message(q.id)}
+                      >
+                        <Text style={styles.approveText}>Message</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel={`Remove ${q.requesterName} from this search`}
+                        disabled={busy}
+                        style={[styles.action, styles.decline, busy && styles.disabled]}
+                        onPress={() => confirmRemove(q.id, q.requesterId, q.requesterName)}
+                      >
+                        <Text style={styles.declineText}>
+                          {found ? 'Withdraw' : 'Remove'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
                   ) : null}
                 </View>
               ))}

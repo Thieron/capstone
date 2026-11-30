@@ -160,10 +160,9 @@ async function windowed(sinceMs: number): Promise<LeaderboardRow[]> {
   return ranked
 }
 
-export function displayNameFor(
-  row: { ownerId: string; ownerName: string },
-  currentUserId: string | null
-) {
-  if (row.ownerId === currentUserId) return 'You'
-  return row.ownerName.trim() || 'Unknown user'
+// Everyone appears by name, your own row included. The row is already
+// outlined and coloured orange, so "You" was spending the one line where a
+// name belongs on something the highlight already said.
+export function displayNameFor(row: { ownerName: string }) {
+  return row.ownerName.trim() || 'PinIt user'
 }

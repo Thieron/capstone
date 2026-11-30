@@ -31,7 +31,7 @@ import { colors, layout, shadow } from '../../theme/colors'
 import { font } from '../../theme/type'
 import { tapLight } from '../../lib/haptics'
 
-type Filter = 'all' | 'active' | 'found' | 'ready' | 'recovered'
+type Filter = 'all' | 'active' | 'found' | 'recovered'
 
 // The kit filters by category. We have no category column, so the same row of
 // tabs filters by the states we do store, plus the one thing that is not a
@@ -40,7 +40,6 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: 'all', label: 'All' },
   { key: 'active', label: 'Searching' },
   { key: 'found', label: 'Found' },
-  { key: 'ready', label: 'Ready' },
   { key: 'recovered', label: 'Recovered' },
 ]
 
@@ -55,11 +54,18 @@ function matches(report: Report, filter: Filter) {
   // overlap heavily, because a found item is born ready for pickup, but a
   // lost report whose item has been handed in is Ready and not Found.
   if (filter === 'found') return report.kind === 'found' && report.status !== 'resolved'
-  if (filter === 'ready') return report.status === 'ready_for_pickup'
   if (filter === 'recovered') return report.status === 'resolved'
   // All means everything still in play. Recovered items are history and would
   // bury the searches someone can actually help with.
-  return (report.status === 'active' && unexpired(report)) || report.status === 'ready_for_pickup'
+  //
+  // ready_for_pickup means two opposite things depending on kind, which is
+  // why this is not a single status test. On a lost report it means the
+  // owner's item has been handed in, which is their business and nobody
+  // else's, so it leaves the feed and lives under My reports. On a found
+  // report it means someone is holding an item and waiting for its owner,
+  // which is the whole reason the feed exists.
+  return (report.status === 'active' && unexpired(report))
+    || (report.kind === 'found' && report.status === 'ready_for_pickup')
 }
 
 // Active feed. Shows every lost item report that has not been resolved yet.

@@ -63,16 +63,37 @@ const Leaderboard = () => {
   // everything and cannot be sliced by time after the fact. Both read rows
   // every signed-in user can see, so the board no longer depends on who is
   // looking at it.
-  const [rows, setRows] = useState<LeaderboardRow[]>([])
+  //
+  // They are held separately because the card at the top is not part of the
+  // tab. Your rank, XP and level are totals. A level worked out from seven
+  // days of points is not a smaller level, it is a meaningless one, and a
+  // number that moves when you flip a tab reads as the number changing
+  // rather than the question changing. The tabs re-sort the list below and
+  // nothing else.
+  const [allTime, setAllTime] = useState<LeaderboardRow[]>([])
+  const [week, setWeek] = useState<LeaderboardRow[]>([])
+
   useEffect(() => {
     let active = true
-    fetchLeaderboard(range === 'week' ? Date.now() - WEEK_MS : undefined)
-      .then((next) => { if (active) setRows(next) })
-      .catch(() => { if (active) setRows([]) })
+    fetchLeaderboard()
+      .then((next) => { if (active) setAllTime(next) })
+      .catch(() => { if (active) setAllTime([]) })
+    return () => { active = false }
+  }, [reports])
+
+  // Only when it is being looked at, so the All time tab makes one request
+  // rather than two identical ones.
+  useEffect(() => {
+    if (range !== 'week') return
+    let active = true
+    fetchLeaderboard(Date.now() - WEEK_MS)
+      .then((next) => { if (active) setWeek(next) })
+      .catch(() => { if (active) setWeek([]) })
     return () => { active = false }
   }, [range, reports])
 
-  const myRow = rows.find((r) => r.ownerId === userId)
+  const rows = range === 'week' ? week : allTime
+  const myRow = allTime.find((r) => r.ownerId === userId)
 
   const openProfile = (ownerId: string) => {
     router.push(`/user/${ownerId}`)
@@ -194,7 +215,7 @@ const Leaderboard = () => {
                   style={[styles.row, isMe && styles.rowMe]}
                   onPress={() => openProfile(row.ownerId)}
                   accessibilityRole="button"
-                  accessibilityLabel={`View ${displayNameFor(row, userId)}'s profile`}
+                  accessibilityLabel={`View ${displayNameFor(row)}'s profile`}
                 >
                   <View style={[styles.rankChip, podium ? { backgroundColor: podium } : null]}>
                     <Text style={[styles.rankText, podium ? styles.rankTextPodium : null]}>
@@ -203,13 +224,13 @@ const Leaderboard = () => {
                   </View>
                   <Avatar
                     uri={row.avatarUrl}
-                    name={displayNameFor(row, userId)}
+                    name={displayNameFor(row)}
                     size={34}
                     style={styles.rowAvatar}
                   />
                   <View style={styles.rowBody}>
                     <Text style={[styles.rowName, isMe && styles.rowNameMe]} numberOfLines={1}>
-                      {displayNameFor(row, userId)}
+                      {displayNameFor(row)}
                     </Text>
                     <View style={styles.metaRow}>
                       <Text style={styles.rowMeta}>
