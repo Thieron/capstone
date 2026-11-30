@@ -23,6 +23,7 @@ import * as Location from 'expo-location'
 import { SEARCH_RADIUS_M, type Coordinate, type MapPin } from '../../lib/campus'
 import { formatRadius } from '../../lib/searchRadius'
 import { useToast } from '../../context/ToastContext'
+import { searchReports } from '../../lib/search'
 import { colors, layout, shadow } from '../../theme/colors'
 import { font } from '../../theme/type'
 import { tapLight, tapWarning } from '../../lib/haptics'
@@ -196,14 +197,11 @@ const MapScreen = () => {
 
   // The app had no search anywhere. The sheet is where someone is already
   // looking for a specific item, so it starts here.
-  const needle = query.trim().toLowerCase()
-  const matches = needle
-    ? live.filter((r) =>
-      [r.title, r.location, r.building].some(
-        (value) => !!value && value.toLowerCase().includes(needle)
-      )
-    )
-    : live
+  // Was its own substring test over three fields. It now calls the same
+  // matcher the feed uses, so a search that finds something on one screen
+  // finds it on the other.
+  const needle = query.trim()
+  const matches = searchReports(live, query)
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
