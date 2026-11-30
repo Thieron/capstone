@@ -1,7 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import NotifyReturn from '../../components/NotifyReturn'
 import { reportError } from '../../lib/reports'
-import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import {
+  Alert,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native'
+
+// Alert buttons do not render on the web build, so the browser dialog
+// stands in there. Same approach as the friends list.
+type WebConfirm = { confirm?: (message: string) => boolean }
+const web = globalThis as unknown as WebConfirm
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
@@ -150,6 +164,46 @@ const ItemDetail = () => {
     } catch (error) {
       showToast(`Could not notify the requester: ${reportError(error)}`)
     }
+  }
+
+  // Removing someone who was approved. declineRequest already writes the
+  // status; until now the policy refused it on anything but a pending row.
+  //
+  // Everything that gates on status = 'approved' follows from this on its
+  // own. They lose the chat, the thread leaves their inbox, they can no
+  // longer confirm a drop-off, and on a friends-only report they lose read
+  // access. Their XP for joining stays, because they did join.
+  const removeSearcher = async (requestId: string, requesterId: string, name: string) => {
+    if (!report) return
+    await declineRequest(requestId)
+    try {
+      await notifyUser({
+        userId: requesterId,
+        type: 'request_removed',
+        title: 'You were removed from a search',
+        body: report.title,
+        reportId: report.id,
+      })
+    } catch (error) {
+      showToast(`Could not notify ${name}: ${reportError(error)}`)
+    }
+    showToast(`Removed ${name}`)
+  }
+
+  const confirmRemove = (requestId: string, requesterId: string, name: string) => {
+    const message = `Remove ${name} from this search? They lose the chat and can no longer mark the item dropped off.`
+    if (Platform.OS === 'web') {
+      if (web.confirm?.(message) ?? true) void act(() => removeSearcher(requestId, requesterId, name))
+      return
+    }
+    Alert.alert('Remove searcher', message, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: () => void act(() => removeSearcher(requestId, requesterId, name)),
+      },
+    ])
   }
 
   if (!report) {
@@ -435,9 +489,25 @@ const ItemDetail = () => {
                     </View>
                   ) : null}
                   {q.status === 'approved' ? (
-                    <TouchableOpacity accessibilityRole="button" style={styles.joinButton} onPress={() => message(q.id)}>
-                      <Text style={styles.joinButtonText}>Message</Text>
-                    </TouchableOpacity>
+                    <View style={styles.requestActions}>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        disabled={busy}
+                        style={[styles.action, styles.approve, busy && styles.disabled]}
+                        onPress={() => message(q.id)}
+                      >
+                        <Text style={styles.approveText}>Message</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel={`Remove ${q.requesterName} from this search`}
+                        disabled={busy}
+                        style={[styles.action, styles.decline, busy && styles.disabled]}
+                        onPress={() => confirmRemove(q.id, q.requesterId, q.requesterName)}
+                      >
+                        <Text style={styles.declineText}>Remove</Text>
+                      </TouchableOpacity>
+                    </View>
                   ) : null}
                 </View>
               ))}
