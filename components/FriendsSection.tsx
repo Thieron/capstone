@@ -208,23 +208,26 @@ const FriendsSection = ({ userId, onSignIn }: Props) => {
                     return (
                     <View key={friend.id}>
                         <View style={styles.divider} />
-                        {/* The whole row opens their profile, the same page a
-                            leaderboard row opens. Remove stays its own
-                            touchable inside it and wins the tap. */}
-                        <TouchableOpacity
-                            style={styles.row}
-                            activeOpacity={0.7}
-                            onPress={() => router.push(`/user/${friend.id}`)}
-                            accessibilityRole="button"
-                            accessibilityLabel={`View ${name}'s profile`}
-                        >
-                            <Avatar uri={profile?.avatarUrl} name={name} size={36} />
-                            <View style={styles.rowText}>
-                                <Text style={styles.rowTitle} numberOfLines={1}>
-                                    {name}
-                                </Text>
-                                <Text style={styles.rowSub}>Friends since {formatSince(friend.since)}</Text>
-                            </View>
+                        <View style={styles.row}>
+                            {/* Siblings, not nested. On web both of these
+                                render as a button, and a button inside a
+                                button is invalid markup that breaks keyboard
+                                and screen reader navigation. */}
+                            <TouchableOpacity
+                                style={styles.rowMain}
+                                activeOpacity={0.7}
+                                onPress={() => router.push(`/user/${friend.id}`)}
+                                accessibilityRole="button"
+                                accessibilityLabel={`View ${name}'s profile`}
+                            >
+                                <Avatar uri={profile?.avatarUrl} name={name} size={36} />
+                                <View style={styles.rowText}>
+                                    <Text style={styles.rowTitle} numberOfLines={1}>
+                                        {name}
+                                    </Text>
+                                    <Text style={styles.rowSub}>Friends since {formatSince(friend.since)}</Text>
+                                </View>
+                            </TouchableOpacity>
                             <TouchableOpacity
                                 style={styles.removeButton}
                                 onPress={() => confirmRemove(friend)}
@@ -234,8 +237,7 @@ const FriendsSection = ({ userId, onSignIn }: Props) => {
                             >
                                 <Ionicons name="person-remove-outline" size={18} color={colors.inkSoft} />
                             </TouchableOpacity>
-                            <Ionicons name="chevron-forward" size={18} color={colors.inkSoft} />
-                        </TouchableOpacity>
+                        </View>
                     </View>
                     )
                 })}
@@ -309,6 +311,7 @@ const styles = StyleSheet.create({
     // Rows
     row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 10 },
     rowFill: { flex: 1 },
+    rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
     rowIcon: {
         width: 34,
         height: 34,
