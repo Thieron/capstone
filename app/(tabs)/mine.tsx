@@ -19,7 +19,19 @@ import ScreenHeader, { HeaderButton, useHeaderScroll } from '../../components/Sc
 // Personal reports page. Owners resolve or extend their own reports here.
 const MyReports = () => {
   const router = useRouter()
-  const { myReports: reports, reopenReport, deleteReport, resolveReport, extendReport, loading, loadError, refreshReports } = useReports()
+  const {
+    myReports: reports,
+    reports: allReports,
+    requests,
+    userId,
+    reopenReport,
+    deleteReport,
+    resolveReport,
+    extendReport,
+    loading,
+    loadError,
+    refreshReports,
+  } = useReports()
   useFocusEffect(useCallback(() => { void refreshReports() }, [refreshReports]))
   const { showToast } = useToast()
 
@@ -167,6 +179,23 @@ const MyReports = () => {
   const found = visible.filter((r) => r.kind === 'found' && r.status !== 'resolved')
   const resolved = visible.filter((r) => r.status === 'resolved')
 
+  // Searches belonging to other people that you were approved to help with.
+  // They are not yours, so they carry none of the owner's controls, and they
+  // are not in `visible` because a pending delete only ever hides your own.
+  //
+  // This is the other half of taking handed-in reports out of the feed. The
+  // feed used to be where you went back to a search you had joined, and
+  // without this there would be no route to it at all.
+  const joined = allReports.filter((report) =>
+    report.ownerId !== userId
+    && report.status !== 'resolved'
+    && requests.some((request) =>
+      request.reportId === report.id
+      && request.requesterId === userId
+      && request.status === 'approved'
+    )
+  )
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScreenHeader
@@ -205,7 +234,7 @@ const MyReports = () => {
             </TouchableOpacity>
           ) : null}
 
-          {!loading && !loadError && visible.length === 0 ? (
+          {!loading && !loadError && visible.length === 0 && joined.length === 0 ? (
             <View style={styles.emptyCard}>
               <Ionicons name="folder-open-outline" size={30} color={colors.inkSoft} />
               <Text style={styles.emptyTitle}>Nothing posted yet</Text>
@@ -276,6 +305,23 @@ const MyReports = () => {
               {deleteButton(report)}
             </>} /></SwipeRow>)}
           </> : null}
+
+          {joined.length > 0 ? (
+            <>
+              <Text style={styles.sectionHeading}>Searches you joined ({joined.length})</Text>
+              {joined.map((report) => (
+                <TouchableOpacity
+                  key={report.id}
+                  activeOpacity={0.8}
+                  onPress={() => router.push(`/item/${report.id}`)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Open ${report.title}`}
+                >
+                  <ReportCard report={report} showStatus />
+                </TouchableOpacity>
+              ))}
+            </>
+          ) : null}
 
           {resolved.length > 0 ? (
             <>
