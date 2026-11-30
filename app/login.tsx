@@ -23,6 +23,9 @@ import { font } from '../theme/type'
 // session exists, so nothing here navigates on success.
 const LogIn = () => {
   const router = useRouter()
+  // Opened directly, there is no history to pop, and router.back()
+  // warns that GO_BACK was not handled and does nothing.
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/home'))
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
@@ -73,7 +76,7 @@ const LogIn = () => {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <ScreenHeader title="Log in" onBack={() => router.back()} />
+      <ScreenHeader title="Log in" onBack={goBack} />
 
       <ScrollView
         style={styles.body}

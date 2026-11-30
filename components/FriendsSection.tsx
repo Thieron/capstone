@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
     ActivityIndicator,
     Alert,
@@ -9,9 +9,11 @@ import {
     TouchableOpacity,
     View,
 } from 'react-native'
-import { useFocusEffect } from 'expo-router'
+import { useFocusEffect, useRouter } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import AddFriendSheet from './AddFriendSheet'
+import Avatar from './Avatar'
+import { fetchProfiles, type Profile } from '../lib/profiles'
 import { formatFriendCode, useFriends, type Friend } from '../lib/friends'
 import { useToast } from '../context/ToastContext'
 import { useReports } from '../context/ReportsContext'
@@ -51,6 +53,24 @@ const formatSince = (iso: string) => {
 const FriendsSection = ({ userId, onSignIn }: Props) => {
     const { code, friends, loading, error, refresh, add, remove } = useFriends(userId)
     const { showToast } = useToast()
+    const router = useRouter()
+
+    // list_friends reads friend_codes.display_name, which is written when
+    // that person last touched their friend code, so it goes stale the
+    // moment they rename. The same overlay the feed and the leaderboard use
+    // puts the live name and photo on top, falling back to the stored one
+    // for anyone the lookup does not return.
+    const [profiles, setProfiles] = useState<Map<string, Profile>>(new Map())
+    const friendKey = friends.map((f) => f.id).sort().join(',')
+    useEffect(() => {
+        const ids = friendKey ? friendKey.split(',') : []
+        if (!ids.length) return
+        let active = true
+        fetchProfiles(ids)
+            .then((found) => { if (active) setProfiles(found) })
+            .catch(() => { /* The stored name stands in. */ })
+        return () => { active = false }
+    }, [friendKey])
     // Friends-only searches appear or disappear when the friends list changes.
     const { refreshReports } = useReports()
     const [sheetOpen, setSheetOpen] = useState(false)
@@ -182,31 +202,45 @@ const FriendsSection = ({ userId, onSignIn }: Props) => {
                     <Ionicons name="chevron-forward" size={18} color={colors.inkSoft} />
                 </TouchableOpacity>
 
-                {friends.map((friend) => (
+                {friends.map((friend) => {
+                    const profile = profiles.get(friend.id)
+                    const name = profile?.displayName ?? friend.name
+                    return (
                     <View key={friend.id}>
                         <View style={styles.divider} />
                         <View style={styles.row}>
-                            <View style={styles.avatar}>
-                                <Text style={styles.avatarLetter}>{friend.name.charAt(0).toUpperCase()}</Text>
-                            </View>
-                            <View style={styles.rowText}>
-                                <Text style={styles.rowTitle} numberOfLines={1}>
-                                    {friend.name}
-                                </Text>
-                                <Text style={styles.rowSub}>Friends since {formatSince(friend.since)}</Text>
-                            </View>
+                            {/* Siblings, not nested. On web both of these
+                                render as a button, and a button inside a
+                                button is invalid markup that breaks keyboard
+                                and screen reader navigation. */}
+                            <TouchableOpacity
+                                style={styles.rowMain}
+                                activeOpacity={0.7}
+                                onPress={() => router.push(`/user/${friend.id}`)}
+                                accessibilityRole="button"
+                                accessibilityLabel={`View ${name}'s profile`}
+                            >
+                                <Avatar uri={profile?.avatarUrl} name={name} size={36} />
+                                <View style={styles.rowText}>
+                                    <Text style={styles.rowTitle} numberOfLines={1}>
+                                        {name}
+                                    </Text>
+                                    <Text style={styles.rowSub}>Friends since {formatSince(friend.since)}</Text>
+                                </View>
+                            </TouchableOpacity>
                             <TouchableOpacity
                                 style={styles.removeButton}
                                 onPress={() => confirmRemove(friend)}
                                 hitSlop={8}
                                 accessibilityRole="button"
-                                accessibilityLabel={`Remove ${friend.name}`}
+                                accessibilityLabel={`Remove ${name}`}
                             >
                                 <Ionicons name="person-remove-outline" size={18} color={colors.inkSoft} />
                             </TouchableOpacity>
                         </View>
                     </View>
-                ))}
+                    )
+                })}
 
                 {friends.length === 0 && !loading && !error ? (
                     <>
@@ -277,6 +311,7 @@ const styles = StyleSheet.create({
     // Rows
     row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 10 },
     rowFill: { flex: 1 },
+    rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
     rowIcon: {
         width: 34,
         height: 34,
@@ -288,15 +323,6 @@ const styles = StyleSheet.create({
     rowText: { flex: 1, gap: 2 },
     rowTitle: { ...font.semibold, fontSize: 15, color: colors.ink },
     rowSub: { ...font.regular, fontSize: 12, color: colors.inkSoft },
-    avatar: {
-        width: 34,
-        height: 34,
-        borderRadius: 17,
-        backgroundColor: colors.ink,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    avatarLetter: { ...font.bold, fontSize: 14, color: colors.surface },
     removeButton: {
         width: 36,
         height: 36,

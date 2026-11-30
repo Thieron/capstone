@@ -22,6 +22,9 @@ const MIN_PASSWORD = 6
 // to the same place.
 const SignUp = () => {
   const router = useRouter()
+  // Opened directly, there is no history to pop, and router.back()
+  // warns that GO_BACK was not handled and does nothing.
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/home'))
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -63,7 +66,7 @@ const SignUp = () => {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <ScreenHeader title="Sign up" onBack={() => router.back()} />
+      <ScreenHeader title="Sign up" onBack={goBack} />
 
       <ScrollView
         style={styles.body}
