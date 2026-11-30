@@ -24,6 +24,10 @@ import { font } from '../../theme/type'
 const UserProfile = () => {
   const router = useRouter()
   const { id } = useLocalSearchParams<{ id: string }>()
+  // Reached by a deep link or a page refresh there is no history to pop,
+  // and router.back() then warns that GO_BACK was not handled and does
+  // nothing. Every other screen already falls back to the feed.
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/home'))
   const { reports, userId, leaderboard } = useReports()
   const { scrolled, scrollProps } = useHeaderScroll()
 
@@ -60,7 +64,7 @@ const UserProfile = () => {
       <ScreenHeader
         title="Profile"
         scrolled={scrolled}
-        onBack={() => router.back()}
+        onBack={goBack}
       />
 
       <ScrollView {...scrollProps} contentContainerStyle={styles.scroll}>
