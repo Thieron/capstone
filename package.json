@@ -41,7 +41,8 @@
     "start:go": "expo start --go",
     "android": "expo run:android",
     "ios": "expo run:ios",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "test": "node --test lib/*.test.ts"
   },
   "private": true,
   "devDependencies": {
