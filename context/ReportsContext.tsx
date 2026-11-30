@@ -402,9 +402,18 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
     if (!account || !request || getReport(request.reportId)?.ownerId !== account) {
       throw new Error('Only the report owner can approve or decline requests.')
     }
+    // No status filter here any more. Pinning the update to pending rows
+    // made every decision final from the client's side, whatever the policy
+    // allowed, so withdrawing an approved claim matched nothing and came
+    // back as PostgREST's "Cannot coerce the result to a single JSON
+    // object". Which states an owner may move a request between is the
+    // policy's job, and it enforces it in the with check clause.
     const { data, error } = await supabase.from('search_requests').update({ status })
-      .eq('id', requestId).eq('status', 'pending').select().single()
+      .eq('id', requestId).select().maybeSingle()
     if (error) throw error
+    // maybeSingle rather than single, so a row that row-level security
+    // refuses reads as a refusal instead of a parser complaint.
+    if (!data) throw new Error('That request could not be updated. Refresh and try again.')
     saveRequest(data, account)
   }
 
