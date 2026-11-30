@@ -363,7 +363,17 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
     if (!account) throw new Error('Sign in to request to join.')
     const report = getReport(reportId)
     if (!report || report.ownerId === account) throw new Error('You cannot join your own search.')
-    if (report.status !== 'active' || report.expiresAt.getTime() <= Date.now()) throw new Error('This search is no longer active.')
+    // A found report is born 'ready_for_pickup' and never becomes 'active',
+    // so the old check refused every claim while the button still offered
+    // one. It has no clock either, which is why the server dropped the
+    // expiry test for found items in the claim policy.
+    if (report.kind === 'found') {
+      if (report.status !== 'ready_for_pickup') {
+        throw new Error('This item has already been returned.')
+      }
+    } else if (report.status !== 'active' || report.expiresAt.getTime() <= Date.now()) {
+      throw new Error('This search is no longer active.')
+    }
     const { data, error } = await supabase.from('search_requests').insert({ report_id: reportId, requester_id: account }).select().single()
     if (error) {
       if (error.code === '23505') {

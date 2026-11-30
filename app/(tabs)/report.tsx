@@ -631,7 +631,6 @@ const ReportScreen = () => {
         subtitle={`Step ${step + 1} of ${STEPS.length}`}
         scrolled={scrolled}
         onBack={step > 0 ? goBack : undefined}
-        backLabel={step > 0 ? STEPS[step - 1].short : undefined}
         actions={<HeaderButton icon="menu" label="Open menu" onPress={() => setMenuOpen(true)} />}
       />
 
