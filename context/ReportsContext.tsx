@@ -26,6 +26,8 @@ export type Report = {
   imageUri: string | null
   createdAt: Date
   expiresAt: Date
+  /** Set once the owner has used their single 24 hour extension. */
+  extendedAt: Date | null
   status: 'active' | 'ready_for_pickup' | 'resolved'
   /** Meters around the pin that get notified (search_radius_m). */
   searchRadius: number
@@ -337,12 +339,21 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
   }
 
   const resolveReport = (id: string) => updateReport(id, { status: 'resolved' })
-  const extendReport = (id: string) => {
-    const report = reports.find((item) => item.id === id)
-    if (!report) return Promise.reject(new Error('Report not found. Refresh and try again.'))
-    // Extend from now if already expired so report is active again 
-    const base = Math.max(report.expiresAt.getTime(), Date.now())
-    return updateReport(id, { expires_at: new Date(base + ONE_DAY).toISOString() })
+  // One extension per search, enforced in extend_report_search rather than
+  // by hiding the button. The client no longer holds an update grant on
+  // expires_at, so this is the only way the date moves.
+  const extendReport = async (id: string) => {
+    const owner = currentUser.current
+    if (!owner) throw new Error('Sign in to extend your search.')
+    const { data, error } = await supabase.rpc('extend_report_search', { report_id_input: id })
+    if (error) throw error
+    const row = (Array.isArray(data) ? data[0] : data) as ReportRow | undefined
+    if (!row) throw new Error('Report not found. Refresh and try again.')
+    if (owner === currentUser.current) {
+      setReports((previous) => previous.map((report) => report.id === id ? toReport(row) : report))
+      void syncExpiryReminder(toReport(row))
+      await refreshReports()
+    }
   }
 
   // namedReports, not reports, so the item page shows the same live name

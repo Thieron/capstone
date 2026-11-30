@@ -251,7 +251,11 @@ const MyReports = () => {
             <>
               <Text style={styles.sectionHeading}>Searching ({active.length})</Text>
               {active.map((report) => (
-                <SwipeRow key={report.id} bottomInset={10} actions={swipeActions(report, extendAction(report.id))}>
+                <SwipeRow
+                  key={report.id}
+                  bottomInset={10}
+                  actions={swipeActions(report, report.extendedAt ? null : extendAction(report.id))}
+                >
                 <ReportCard
                   report={report}
                   showStatus
@@ -264,13 +268,23 @@ const MyReports = () => {
                       >
                         <Text style={styles.resolveText} numberOfLines={1}>Recovered</Text>
                       </TouchableOpacity>
-                      <TouchableOpacity
-                        style={[styles.action, styles.extend, pending && styles.disabled]}
-                        disabled={pending}
-                        onPress={() => update(report.id, true)}
-                      >
-                        <Text style={styles.extendText} numberOfLines={1}>Extend 24h</Text>
-                      </TouchableOpacity>
+                      {/* One extension per search. A label rather than
+                          nothing, because a button that silently vanishes
+                          reads as a bug, and the server refuses a second
+                          extension anyway. */}
+                      {report.extendedAt ? (
+                        <View style={[styles.action, styles.extended]}>
+                          <Text style={styles.extendedText} numberOfLines={1}>Extended</Text>
+                        </View>
+                      ) : (
+                        <TouchableOpacity
+                          style={[styles.action, styles.extend, pending && styles.disabled]}
+                          disabled={pending}
+                          onPress={() => update(report.id, true)}
+                        >
+                          <Text style={styles.extendText} numberOfLines={1}>Extend 24h</Text>
+                        </TouchableOpacity>
+                      )}
                       {deleteButton(report)}
                     </>
                   }
@@ -382,6 +396,8 @@ const styles = StyleSheet.create({
   resolveText: { ...font.bold, fontSize: 12, color: colors.recovered },
   extend: { backgroundColor: colors.markerSoft },
   extendText: { ...font.bold, fontSize: 12, color: colors.marker },
+  extended: { backgroundColor: colors.background },
+  extendedText: { ...font.semibold, fontSize: 13, color: colors.inkSoft, textAlign: 'center' },
   emptyCard: {
     ...shadow.card,
     backgroundColor: colors.surface,
