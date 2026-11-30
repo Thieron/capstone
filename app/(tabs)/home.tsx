@@ -1,19 +1,32 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ComponentRef } from 'react'
-import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import {
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect, useRouter, useScrollToTop } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { useReports } from '../../context/ReportsContext'
 import type { Report } from '../../context/ReportsContext'
 import { useNotifications } from '../../context/NotificationsContext'
-import { useToast } from '../../context/ToastContext'
 import ReportTile from '../../components/ReportTile'
 import Hotspots from '../../components/Hotspots'
 import { SkeletonGrid } from '../../components/Skeleton'
 import NavDrawer from '../../components/NavDrawer'
 import ScreenHeader, { HeaderButton, useHeaderScroll } from '../../components/ScreenHeader'
 import { buildHotspots } from '../../lib/hotspots'
+import { searchReports } from '../../lib/search'
+import {
+  clearRecentSearches,
+  loadRecentSearches,
+  rememberSearch,
+} from '../../lib/recentSearches'
 import { colors, layout, shadow } from '../../theme/colors'
 import { font } from '../../theme/type'
 import { tapLight } from '../../lib/haptics'
@@ -60,13 +73,39 @@ const Feed = () => {
   const [spotsOpen, setSpotsOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [filter, setFilter] = useState<Filter>('all')
+  // Search is a mode rather than another filter chip. While it is open the
+  // chips step aside, because someone looking for "airpods" does not care
+  // which tab they happened to be on.
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [recents, setRecents] = useState<string[]>([])
   const { scrolled, scrollProps } = useHeaderScroll()
-  const { showToast } = useToast()
   // Tapping the tab you are already on scrolls back to the top, the way it
   // does in every other phone app. expo-router re-exports the hook, so this
   // needs no navigation dependency of its own.
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
   useScrollToTop(scrollRef)
+
+  // Only when the field is actually open, so the feed does not touch
+  // storage on every cold start for a list nobody is looking at.
+  useEffect(() => {
+    if (!searchOpen) return
+    let active = true
+    void loadRecentSearches().then((found) => { if (active) setRecents(found) })
+    return () => { active = false }
+  }, [searchOpen])
+
+  const closeSearch = () => {
+    tapLight()
+    setSearchOpen(false)
+    setQuery('')
+  }
+
+  // Saved on submit rather than on every keystroke, so the list holds things
+  // someone meant to search for, not every prefix they typed on the way.
+  const commitSearch = () => {
+    void rememberSearch(query).then(setRecents)
+  }
 
   const onRefresh = async () => {
     setRefreshing(true)
@@ -77,7 +116,13 @@ const Feed = () => {
     }
   }
 
-  const visible = reports.filter((r) => matches(r, filter))
+  // A query searches everything, recovered items included. An item you got
+  // back last week is still the thing you were looking for, and hiding it
+  // behind the right chip would be the wrong answer to a direct question.
+  const searching = searchOpen && query.trim().length > 0
+  const visible = searching
+    ? searchReports(reports, query)
+    : reports.filter((r) => matches(r, filter))
   const topSpot = buildHotspots(reports, 1)[0]
   const { unreadCount } = useNotifications()
 
@@ -85,17 +130,22 @@ const Feed = () => {
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScreenHeader
         title="Items"
-        subtitle={`${visible.length} on Grounds · University of Virginia`}
+        subtitle={
+          searching
+            ? `${visible.length} ${visible.length === 1 ? 'match' : 'matches'} for “${query.trim()}”`
+            : `${visible.length} on Grounds · University of Virginia`
+        }
         scrolled={scrolled}
         actions={
           <>
-            {/* Placeholder. The map screen already filters reports by title,
-                location and building, so wiring this to the same logic is
-                small, but it is a dead button until then. */}
             <HeaderButton
-              icon="search"
-              label="Search"
-              onPress={() => { tapLight(); showToast('Search is coming soon') }}
+              icon={searchOpen ? 'close' : 'search'}
+              label={searchOpen ? 'Close search' : 'Search'}
+              onPress={() => {
+                if (searchOpen) { closeSearch(); return }
+                tapLight()
+                setSearchOpen(true)
+              }}
             />
             <HeaderButton
               icon="notifications-outline"
@@ -107,6 +157,75 @@ const Feed = () => {
           </>
         }
       />
+
+      {searchOpen ? (
+        <View style={styles.searchWrap}>
+          <View style={styles.searchRow}>
+            <Ionicons name="search" size={16} color={colors.inkSoft} />
+            <TextInput
+              style={styles.searchInput}
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Search items, places, people"
+              placeholderTextColor={colors.headerMuted}
+              autoFocus
+              autoCorrect={false}
+              returnKeyType="search"
+              onSubmitEditing={commitSearch}
+              accessibilityLabel="Search reports"
+            />
+            {query ? (
+              <TouchableOpacity
+                onPress={() => setQuery('')}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Clear search"
+              >
+                <Ionicons name="close-circle" size={16} color={colors.inkSoft} />
+              </TouchableOpacity>
+            ) : null}
+          </View>
+          <TouchableOpacity
+            onPress={closeSearch}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="Cancel search"
+          >
+            <Text style={styles.searchCancel}>Cancel</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
+      {/* Only while the field is open and empty. Once someone is typing, the
+          results below are the thing worth looking at. */}
+      {searchOpen && !searching && recents.length > 0 ? (
+        <View style={styles.recentWrap}>
+          <View style={styles.recentHead}>
+            <Text style={styles.recentLabel}>Recent</Text>
+            <TouchableOpacity
+              onPress={() => { void clearRecentSearches(); setRecents([]) }}
+              hitSlop={10}
+              accessibilityRole="button"
+            >
+              <Text style={styles.recentClear}>Clear</Text>
+            </TouchableOpacity>
+          </View>
+          <View style={styles.recentRow}>
+            {recents.map((entry) => (
+              <TouchableOpacity
+                key={entry}
+                style={styles.recentChip}
+                onPress={() => { tapLight(); setQuery(entry) }}
+                accessibilityRole="button"
+                accessibilityLabel={`Search for ${entry}`}
+              >
+                <Ionicons name="time-outline" size={13} color={colors.inkSoft} />
+                <Text style={styles.recentText} numberOfLines={1}>{entry}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+      ) : null}
 
       <ScrollView
         ref={scrollRef}
@@ -157,7 +276,7 @@ const Feed = () => {
             </>
           ) : null}
 
-          {!loading && !loadError ? (
+          {!loading && !loadError && !searching ? (
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -184,14 +303,20 @@ const Feed = () => {
 
           {!loading && !loadError && visible.length === 0 ? (
             <View style={styles.emptyCard}>
-              <Ionicons name="location-outline" size={30} color={colors.inkSoft} />
+              <Ionicons
+                name={searching ? 'search-outline' : 'location-outline'}
+                size={30}
+                color={colors.inkSoft}
+              />
               <Text style={styles.emptyTitle}>
-                {filter === 'all' ? 'No active searches' : 'Nothing here'}
+                {searching ? 'No matches' : filter === 'all' ? 'No active searches' : 'Nothing here'}
               </Text>
               <Text style={styles.emptyText}>
-                {filter === 'all'
-                  ? 'Lost something on Grounds? Drop a pin and people nearby get notified.'
-                  : 'Try another filter, or report something you have lost.'}
+                {searching
+                  ? `Nothing on Grounds mentions “${query.trim()}”. Try fewer words, or a place instead of the item.`
+                  : filter === 'all'
+                    ? 'Lost something on Grounds? Drop a pin and people nearby get notified.'
+                    : 'Try another filter, or report something you have lost.'}
               </Text>
               <TouchableOpacity style={styles.emptyButton} onPress={() => router.push('/report')}>
                 <Text style={styles.emptyButtonText}>Report a lost item</Text>
@@ -222,6 +347,47 @@ const Feed = () => {
 export default Feed
 
 const styles = StyleSheet.create({
+  searchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    backgroundColor: colors.background,
+  },
+  searchRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: colors.surface,
+    borderRadius: layout.radiusLg,
+    paddingHorizontal: 12,
+    height: 40,
+    ...shadow.card,
+  },
+  // No outline of its own. The card it sits in is the input as far as the
+  // eye is concerned, and a second border inside it would read as a box in
+  // a box.
+  searchInput: { flex: 1, ...font.regular, fontSize: 15, color: colors.ink },
+  searchCancel: { ...font.semibold, fontSize: 14, color: colors.marker },
+  recentWrap: { paddingHorizontal: 16, paddingTop: 14, backgroundColor: colors.background },
+  recentHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  recentLabel: { ...font.semibold, fontSize: 12, color: colors.inkSoft },
+  recentClear: { ...font.medium, fontSize: 12, color: colors.marker },
+  recentRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
+  recentChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    maxWidth: '100%',
+    backgroundColor: colors.surface,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    ...shadow.card,
+  },
+  recentText: { ...font.medium, fontSize: 13, color: colors.ink, flexShrink: 1 },
   safeArea: { flex: 1, backgroundColor: colors.ink },
   scroll: {
     alignItems: 'center',
