@@ -82,11 +82,29 @@ export async function notifySearchZone(report: { id: string; title: string; loca
   if (error) throw error
 }
 
+// Source / AI Citation
+// Fetches the feed and unread chat messages separately
+// AI Use: Updated with Claude on 2026-12-10
+// Prompt: fix the 100-row limit so chat rows don't push notifications out of the feed
+
+// One shared limit of 100 let a busy chat push real notifications off the list
+const FEED_LIMIT = 100
+const UNREAD_CHAT_LIMIT = 500
+
 export async function fetchNotifications() {
-  const { data, error } = await supabase.from('notifications').select('*')
-    .order('created_at', { ascending: false }).limit(100)
-  if (error) throw error
-  return (data ?? []).map(toNotification)
+  const [feed, chats] = await Promise.all([
+    supabase.from('notifications').select('*')
+      .neq('type', 'chat_message')
+      .order('created_at', { ascending: false }).limit(FEED_LIMIT),
+    supabase.from('notifications').select('*')
+      .eq('type', 'chat_message').is('read_at', null)
+      .order('created_at', { ascending: false }).limit(UNREAD_CHAT_LIMIT),
+  ])
+  if (feed.error) throw feed.error
+  if (chats.error) throw chats.error
+  return [...(feed.data ?? []), ...(chats.data ?? [])]
+    .map(toNotification)
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
 }
 
 export async function markNotificationRead(id: string) {
@@ -102,5 +120,25 @@ export async function markAllNotificationsRead() {
   const { error } = await supabase.from('notifications')
     .update({ read_at: new Date().toISOString() }).is('read_at', null)
     .neq('type', 'chat_message')
+  if (error) throw error
+}
+
+// Source / AI Citation
+// Deletes the signed-in user's read notifications (RLS limits it to their own)
+// AI Use: Generated with Claude on 2026-12-10
+// Prompt: add the ability to clear read notifications so they don't scroll indefinitely
+// Chat messages are left alone belongs to the Messages page.
+export async function clearReadNotifications() {
+  const { error } = await supabase.from('notifications')
+    .delete().not('read_at', 'is', null)
+    .neq('type', 'chat_message')
+  if (error) throw error
+}
+// Source / AI Citation
+// Deletes one of the signed-in user's notifications (RLS limits it to their own)
+// AI Use: Generated with Claude on 2026-12-10
+// Prompt: swipe to dismiss a single notification, with an undo toast
+export async function deleteNotification(id: string) {
+  const { error } = await supabase.from('notifications').delete().eq('id', id)
   if (error) throw error
 }

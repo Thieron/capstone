@@ -9,6 +9,8 @@ import { reportError } from '../lib/reports'
 import {
   AppNotification,
   NotificationRow,
+  clearReadNotifications,
+  deleteNotification,
   fetchNotifications,
   markAllNotificationsRead,
   markNotificationRead,
@@ -28,11 +30,19 @@ type NotificationsContextType = {
   refreshNotifications: () => Promise<void>
   markRead: (id: string) => Promise<void>
   markAllRead: () => Promise<void>
+  // Deletes every read notification in the list (not chat messages).
+  clearRead: () => Promise<void>
+  // Hides one notification now and deletes it once the undo window passes.
+  // Returns an undo function that brings it back if called in time.
+  dismiss: (id: string) => () => void
   // Marks one conversation's message notifications read (by search request id).
   markChatRead: (requestId: string) => Promise<void>
   // Call before signing out so this device stops getting the old account's pushes.
   unregisterPush: () => Promise<void>
 }
+
+// How long a dismissed notification can be brought back before it's deleted.
+const DISMISS_UNDO_MS = 5500
 
 const NotificationsContext = createContext<NotificationsContextType | null>(null)
 
@@ -43,6 +53,9 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const [userId, setUserId] = useState<string | null>(null)
   const generation = useRef(0)
   const currentUser = useRef<string | null | undefined>(undefined)
+  // Dismissed but not yet deleted, so Undo can still bring them back.
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
+  const pendingDeletes = useRef(new Map<string, ReturnType<typeof setTimeout>>())
 
   const refreshNotifications = useCallback(async () => {
     const version = ++generation.current
@@ -141,6 +154,18 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
           setNotifications((previous) => previous.map((n) => n.id === changed.id ? changed : n))
         }
       )
+      // Source / AI Citation
+      // Drops notifications cleared on another device
+      // AI Use: Generated with Claude on 2026-12-10
+      // Prompt: add the ability to clear read notifications so they don't scroll indefinitely
+      .on(
+        'postgres_changes',
+        { event: 'DELETE', schema: 'public', table: 'notifications' },
+        (payload) => {
+          const id = (payload.old as Partial<NotificationRow>).id
+          if (id) setNotifications((previous) => previous.filter((n) => n.id !== id))
+        }
+      )
       .subscribe()
     return () => { void supabase.removeChannel(channel) }
   }, [userId, markChatRead])
@@ -189,9 +214,60 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  // Source / AI Citation
+  // Clears read notifications from the list right away, then from the database
+  // AI Use: Generated with Claude on 2026-12-10
+  // Prompt: add the ability to clear read notifications so they don't scroll indefinitely
+  const clearRead = async () => {
+    setNotifications((previous) => previous.filter((n) => !n.readAt || n.type === CHAT_MESSAGE_TYPE))
+    try {
+      await clearReadNotifications()
+    } catch (error) {
+      await refreshNotifications()
+      throw error
+    }
+  }
+
+  // Source / AI Citation
+  // Swipe-to-dismiss: hide right away, delete after the undo window
+  // AI Use: Generated with Claude on 2026-12-10
+  // Prompt: swipe to dismiss a single notification, with an undo toast
+  // Kept here rather than on the screen so leaving the page doesn't cancel the
+  // delete. A bit longer than the toast's Undo stays up.
+  const unhide = (id: string) =>
+    setHidden((previous) => {
+      const next = new Set(previous)
+      next.delete(id)
+      return next
+    })
+
+  const dismiss = useCallback((id: string) => {
+    setHidden((previous) => new Set(previous).add(id))
+    const timer = setTimeout(async () => {
+      pendingDeletes.current.delete(id)
+      try {
+        await deleteNotification(id)
+        setNotifications((previous) => previous.filter((n) => n.id !== id))
+      } catch (error) {
+        // Unhiding below puts it back in the list, which shows it wasn't removed.
+        console.warn('Could not delete notification:', reportError(error))
+      } finally {
+        unhide(id)
+      }
+    }, DISMISS_UNDO_MS)
+    pendingDeletes.current.set(id, timer)
+    return () => {
+      const pending = pendingDeletes.current.get(id)
+      if (!pending) return
+      clearTimeout(pending)
+      pendingDeletes.current.delete(id)
+      unhide(id)
+    }
+  }, [])
+
   // AI Use: Split with Claude on 2026-11-21 so a message is counted once, on
   // the Messages row, instead of on both Messages and Notifications.
-  const feed = notifications.filter((n) => n.type !== CHAT_MESSAGE_TYPE)
+  const feed = notifications.filter((n) => n.type !== CHAT_MESSAGE_TYPE && !hidden.has(n.id))
   const unreadCount = feed.filter((n) => !n.readAt).length
   const unreadMessages = notifications.filter((n) => n.type === CHAT_MESSAGE_TYPE && !n.readAt).length
 
@@ -206,6 +282,8 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         refreshNotifications,
         markRead,
         markAllRead,
+        clearRead,
+        dismiss,
         markChatRead,
         unregisterPush,
       }}
