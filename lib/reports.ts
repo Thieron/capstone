@@ -3,6 +3,14 @@ import { toByteArray } from 'base64-js'
 import { SEARCH_RADIUS, clampRadius } from '../lib/searchRadius'
 
 
+// Mirrors the check constraints on public.lost_reports. Kept here so the
+// form stops someone at the limit instead of letting Postgres reject the
+// insert and showing them a constraint violation.
+export const TITLE_MAX = 200
+export const DESCRIPTION_MAX = 10000
+/** Not a database limit. A name longer than this breaks every row it lands in. */
+export const DISPLAY_NAME_MAX = 60
+
 export type ReportRow = {
   id: string
   return_location?: string | null

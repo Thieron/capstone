@@ -20,9 +20,13 @@ export function stateOf(report: Report): ReportState {
 // 'ready_for_pickup', and they are not the same thing. One is "somebody found
 // this, is it yours", the other is "your item is waiting for you". The state
 // is shared, the wording should not be.
+//
+// 'Turned in' rather than 'Found'. Sitting next to 'Recovered', the word
+// Found read as though the story had ended, when it means the opposite:
+// somebody is holding this and its owner has not come for it yet.
 export function labelOf(report: Report) {
   const state = stateOf(report)
-  if (state === 'ready_for_pickup' && report.kind === 'found') return 'Found'
+  if (state === 'ready_for_pickup' && report.kind === 'found') return 'Turned in'
   return STATE_LABEL[state]
 }
 

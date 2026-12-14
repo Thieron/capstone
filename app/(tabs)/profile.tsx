@@ -2,10 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { ComponentRef } from 'react'
 import {
   ActivityIndicator,
-  Alert,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   TouchableOpacity,
@@ -16,14 +14,11 @@ import { Ionicons } from '@expo/vector-icons'
 import { useLocalSearchParams, useRouter, useScrollToTop } from 'expo-router'
 import * as ImagePicker from 'expo-image-picker'
 import { supabase } from '../../lib/supabase'
-import { signOut } from '../../lib/auth'
 import { useReports } from '../../context/ReportsContext'
-import { useNotifications } from '../../context/NotificationsContext'
 import { useToast } from '../../context/ToastContext'
+import { DISPLAY_NAME_MAX } from '../../lib/reports'
 import { avatarUrlFrom, removeAvatar, uploadAvatar } from '../../lib/avatar'
 import Avatar from '../../components/Avatar'
-import { fetchPayoutHandle, savePayoutHandle } from '../../lib/payoutHandle'
-import { parseHandle } from '../../lib/venmo'
 import { endDeadSession, isSessionGone, SESSION_GONE_MESSAGE } from '../../lib/authError'
 import { tapSuccess, tapWarning } from '../../lib/haptics'
 import { scoreFrom, XP_PER_LEVEL } from '../../lib/xp'
@@ -33,11 +28,9 @@ import { badgesFor } from '../../lib/badges'
 import BadgeRow from '../../components/BadgeRow'
 import { colors, layout, shadow } from '../../theme/colors'
 import { font } from '../../theme/type'
-import { useLocationAccess } from '../../context/LocationContext'
 import NavDrawer from '../../components/NavDrawer'
 import ScreenHeader, { HeaderButton, useHeaderScroll } from '../../components/ScreenHeader'
 import FriendsSection from '../../components/FriendsSection'
-import { PUSH_LEVELS, fetchPushLevel, savePushLevel, type PushLevel } from '../../lib/notificationSettings'
 
 // Profile page. Sprint 1 deliverable, editable display name and picture.
 // Sign out logic carried over from Hanzhe's home screen implementation.
@@ -53,7 +46,6 @@ const Profile = () => {
   const router = useRouter()
   const { guest } = useLocalSearchParams<{ guest?: string }>()
   const { myReports: reports, reports: allReports, requests, userId, leaderboard } = useReports()
-  const { unregisterPush } = useNotifications()
 
   // The guest param only exists when someone arrives from the sign-in screen.
   // Reaching Profile from the tab bar or the drawer carries no param, so the
@@ -66,7 +58,6 @@ const Profile = () => {
   const [savingName, setSavingName] = useState(false)
   const { showToast } = useToast()
   const [avatar, setAvatar] = useState<string | null>(null)
-  const [signingOut, setSigningOut] = useState(false)
   const [savingAvatar, setSavingAvatar] = useState(false)
   // Ranks opens as a slide-over from the XP card instead of its own tab.
   const [menuOpen, setMenuOpen] = useState(false)
@@ -76,16 +67,6 @@ const Profile = () => {
   // needs no navigation dependency of its own.
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
   useScrollToTop(scrollRef)
-  // Polling and zone alerts run in LocationProvider at the app root, so they
-  // keep working on every screen; this switch only turns them on and off.
-  const {
-    enabled: polling,
-    error: locationError,
-    setEnabled: toggleLocation,
-    showDebug, // TEMP DEBUG
-    setShowDebug, // TEMP DEBUG
-  } = useLocationAccess()
-
   useEffect(() => {
     let active = true
     let previousIdentity: string | undefined
@@ -229,106 +210,6 @@ const Profile = () => {
     }
   }
 
-  // The Venmo username, for rewards. Kept on the account rather than on a
-  // report, because both sides of a reward need one: the owner pays, or the
-  // searcher asks. Only somebody on the other side of a rewarded report
-  // from you can read it, which the user_payouts policy enforces.
-  const [venmo, setVenmo] = useState('')
-  const [savedVenmo, setSavedVenmo] = useState('')
-  const [savingVenmo, setSavingVenmo] = useState(false)
-
-  useEffect(() => {
-    let active = true
-    if (!userId || isGuest) return
-    void fetchPayoutHandle(userId).then((handle) => {
-      if (!active) return
-      setVenmo(handle ?? '')
-      setSavedVenmo(handle ?? '')
-    })
-    return () => { active = false }
-  }, [userId, isGuest])
-
-  const venmoParsed = parseHandle(venmo)
-  const venmoDirty = venmoParsed.handle !== (savedVenmo || null) && !venmoParsed.error
-
-  const saveVenmo = async () => {
-    if (!userId || savingVenmo || venmoParsed.error) return
-    setSavingVenmo(true)
-    try {
-      await savePayoutHandle(userId, venmoParsed.handle)
-      setVenmo(venmoParsed.handle ?? '')
-      setSavedVenmo(venmoParsed.handle ?? '')
-      showToast(venmoParsed.handle ? 'Venmo saved' : 'Venmo removed')
-    } catch (error) {
-      await reportSaveError(error, 'Could not save your Venmo')
-    } finally {
-      setSavingVenmo(false)
-    }
-  }
-
-  // Which notifications reach this phone. Saved to the account and checked by
-  // the database before each push, so it applies on every device.
-  const [pushLevel, setPushLevel] = useState<PushLevel>('all')
-  const [savingPushLevel, setSavingPushLevel] = useState(false)
-
-  useEffect(() => {
-    if (isGuest) {
-      setPushLevel('all')
-      return
-    }
-    let active = true
-    // If this fails, the switch keeps showing All on, which is the default.
-    fetchPushLevel()
-      .then((level) => { if (active) setPushLevel(level) })
-      .catch(() => { })
-    return () => { active = false }
-  }, [isGuest, userId])
-
-  const changePushLevel = async (next: PushLevel) => {
-    if (next === pushLevel || savingPushLevel) return
-    const previous = pushLevel
-    // Move the switch straight away; put it back if saving fails.
-    setPushLevel(next)
-    setSavingPushLevel(true)
-    try {
-      await savePushLevel(next)
-      showToast(
-        next === 'off'
-          ? 'Phone notifications off'
-          : next === 'messages'
-            ? 'Only messages will notify you'
-            : 'All notifications on'
-      )
-    } catch (error) {
-      setPushLevel(previous)
-      showToast(error instanceof Error ? error.message : 'Could not save that setting')
-    } finally {
-      setSavingPushLevel(false)
-    }
-  }
-
-  // Sign out follows the same Supabase auth flow used in index.tsx, which
-  // listens for auth state and redirects unauthenticated users to '/'
-  const handleSignOut = async () => {
-    setSigningOut(true)
-    try {
-      // Remove this device's push token while still signed in (the database
-      // only lets users delete their own). Never throws.
-      // AI Use: Added with Claude on 2026-11-16 for push notifications.
-      await unregisterPush()
-
-      await signOut()
-      router.replace('/')
-    } catch (error) {
-      Alert.alert(
-        'Log out failed',
-        error instanceof Error ? error.message : 'Please try again.'
-      )
-    } finally {
-      setSigningOut(false)
-    }
-  }
-
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScreenHeader
@@ -385,6 +266,7 @@ const Profile = () => {
                   value={draftName}
                   onChangeText={setDraftName}
                   autoFocus
+                  maxLength={DISPLAY_NAME_MAX}
                   placeholder="Display name"
                   placeholderTextColor={colors.inkSoft}
                 />
@@ -505,154 +387,6 @@ const Profile = () => {
             userId={isGuest ? null : userId}
             onSignIn={() => router.replace('/')}
           />
-
-          <Text style={styles.sectionHeading}>Settings</Text>
-
-          <View style={styles.settingsCard}>
-            <View style={[styles.settingRow, styles.settingRowTight]}>
-              <View style={styles.settingIcon}>
-                <Ionicons
-                  name={pushLevel === 'off' ? 'notifications-off-outline' : 'notifications-outline'}
-                  size={17}
-                  color={colors.marker}
-                />
-              </View>
-              <View style={styles.settingBody}>
-                <Text style={styles.settingLabel}>Notifications</Text>
-                <Text style={styles.settingHint}>
-                  {isGuest
-                    ? 'Log in to get notifications on your phone.'
-                    : PUSH_LEVELS.find((level) => level.key === pushLevel)?.hint}
-                </Text>
-              </View>
-            </View>
-            {/* Three choices, so a pill switch rather than an on/off toggle. */}
-            <View
-              style={[styles.levelSwitch, isGuest && styles.disabled]}
-              accessibilityRole="radiogroup"
-              accessibilityLabel="Phone notifications"
-            >
-              {PUSH_LEVELS.map((level) => {
-                const active = pushLevel === level.key
-                return (
-                  <TouchableOpacity
-                    key={level.key}
-                    style={[styles.levelOption, active && styles.levelOptionActive]}
-                    disabled={isGuest || savingPushLevel}
-                    onPress={() => void changePushLevel(level.key)}
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: active, disabled: isGuest || savingPushLevel }}
-                  >
-                    <Text style={[styles.levelText, active && styles.levelTextActive]} numberOfLines={1}>
-                      {level.label}
-                    </Text>
-                  </TouchableOpacity>
-                )
-              })}
-            </View>
-
-            <View style={styles.divider} />
-
-            <View style={[styles.settingRow, styles.settingRowTight]}>
-              <View style={styles.settingIcon}>
-                <Ionicons name="logo-venmo" size={17} color={colors.marker} />
-              </View>
-              <View style={styles.settingBody}>
-                <Text style={styles.settingLabel}>Venmo</Text>
-                <Text style={styles.settingHint}>
-                  {isGuest
-                    ? 'Log in to set a Venmo username.'
-                    : 'For rewards. Only someone you are searching with on a report that has a reward can see it.'}
-                </Text>
-              </View>
-            </View>
-            <View style={styles.venmoRow}>
-              <TextInput
-                style={[styles.input, styles.venmoInput, !!venmoParsed.error && styles.inputInvalid]}
-                value={venmo}
-                onChangeText={setVenmo}
-                editable={!isGuest && !savingVenmo}
-                placeholder="your-venmo-username"
-                placeholderTextColor={colors.inkSoft}
-                autoCapitalize="none"
-                autoCorrect={false}
-                accessibilityLabel="Your Venmo username"
-              />
-              <TouchableOpacity
-                style={[styles.save, (!venmoDirty || savingVenmo) && styles.disabled]}
-                onPress={() => void saveVenmo()}
-                disabled={!venmoDirty || savingVenmo || isGuest}
-                accessibilityRole="button"
-              >
-                <Text style={styles.saveText}>{savingVenmo ? 'Saving…' : 'Save'}</Text>
-              </TouchableOpacity>
-            </View>
-            {venmoParsed.error ? (
-              <Text style={styles.venmoError} accessibilityRole="alert">{venmoParsed.error}</Text>
-            ) : null}
-
-            <View style={styles.divider} />
-
-            <View style={styles.settingRow}>
-              <View style={styles.settingIcon}>
-                <Ionicons name="location-outline" size={17} color={colors.marker} />
-              </View>
-              <View style={styles.settingBody}>
-                <Text style={styles.settingLabel}>Location access</Text>
-                <Text style={styles.settingHint}>
-                  Lets the app alert you when you walk near a search zone.
-                </Text>
-              </View>
-              <Switch
-                value={polling}
-                onValueChange={toggleLocation}
-                trackColor={{ true: colors.marker }}
-              />
-            </View>
-            {locationError ? (
-              <Text style={[styles.note, styles.locationError]}>{locationError}</Text>
-            ) : null}
-
-            {/* TEMP DEBUG: remove with components/LocationDebugOverlay.tsx. */}
-            <View style={styles.divider} />
-
-            <View style={styles.settingRow}>
-              <View style={styles.settingIcon}>
-                <Ionicons name="bug-outline" size={17} color={colors.marker} />
-              </View>
-              <View style={styles.settingBody}>
-                <Text style={styles.settingLabel}>Show location debug</Text>
-                <Text style={styles.settingHint}>
-                  Temporary panel showing each GPS reading and the zone check.
-                </Text>
-              </View>
-              <Switch
-                value={showDebug}
-                onValueChange={setShowDebug}
-                trackColor={{ true: colors.marker }}
-              />
-            </View>
-          </View>
-
-          {/* Signing out is its own row, not the last line of a settings list,
-              so it is never tapped by accident while scanning. */}
-          {isGuest ? (
-            <TouchableOpacity style={styles.accountRow} onPress={() => router.replace('/')}>
-              <Ionicons name="log-in-outline" size={17} color={colors.marker} />
-              <Text style={styles.settingSignIn}>Log in</Text>
-            </TouchableOpacity>
-          ) : (
-            <TouchableOpacity
-              style={styles.accountRow}
-              onPress={handleSignOut}
-              disabled={signingOut}
-            >
-              <Ionicons name="log-out-outline" size={17} color={colors.alert} />
-              <Text style={[styles.settingSignOut, signingOut && styles.disabled]}>
-                {signingOut ? 'Logging out…' : 'Log out'}
-              </Text>
-            </TouchableOpacity>
-          )}
 
           {/* Source / AI Citation
               Temporary GPS test card for the lost-item proximity feature

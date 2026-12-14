@@ -12,6 +12,7 @@ import BadgeRow from '../../components/BadgeRow'
 import ScreenHeader, { useHeaderScroll } from '../../components/ScreenHeader'
 import Avatar from '../../components/Avatar'
 import { fetchProfile, type Profile } from '../../lib/profiles'
+import { fetchConversations } from '../../lib/messages'
 import { colors, layout, shadow } from '../../theme/colors'
 import { font } from '../../theme/type'
 
@@ -35,6 +36,27 @@ const UserProfile = () => {
     row: leaderboard.find((r) => r.ownerId === id),
     theirReports: reports.filter((r) => r.ownerId === id),
   }), [leaderboard, reports, id])
+
+  // If the two of you already share a search, this page should not make
+  // you go back out to Messages to find the thread. It is deliberately
+  // only shown when a thread exists: messaging is tied to an approved
+  // search request, not to being able to see somebody's profile, and
+  // there is no "add friend" here for the same reason. A friend code is
+  // unguessable and rate limited precisely so that nobody can be added
+  // just because a stranger found their way to this page from the
+  // leaderboard, which anyone can read.
+  const [threadId, setThreadId] = useState<string | null>(null)
+  useEffect(() => {
+    let active = true
+    if (!userId || userId === id) return
+    void fetchConversations()
+      .then((list) => {
+        if (!active) return
+        setThreadId(list.find((c) => c.partnerId === id)?.requestId ?? null)
+      })
+      .catch(() => { if (active) setThreadId(null) })
+    return () => { active = false }
+  }, [userId, id])
 
   // The leaderboard row already carries both, so the page paints immediately
   // for anyone ranked; the fetch then covers someone with no XP yet.
@@ -78,6 +100,19 @@ const UserProfile = () => {
             <Text style={styles.identityMeta}>
               {row ? `Rank ${row.rank} on Grounds` : 'Not ranked yet'}
             </Text>
+
+            {threadId ? (
+              <TouchableOpacity
+                style={styles.messageButton}
+                activeOpacity={0.8}
+                onPress={() => router.push(`/chat/${threadId}`)}
+                accessibilityRole="button"
+                accessibilityLabel={`Message ${name}`}
+              >
+                <Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.surface} />
+                <Text style={styles.messageButtonText}>Message</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
 
           {/* Trust moved out of the header when the band went, so it reads
@@ -158,6 +193,17 @@ const styles = StyleSheet.create({
     letterSpacing: -0.5,
   },
   identityMeta: { ...font.regular, fontSize: 14, color: colors.inkMid, marginTop: 3 },
+  messageButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    marginTop: 14,
+    backgroundColor: colors.marker,
+    borderRadius: 999,
+    paddingHorizontal: 18,
+    paddingVertical: 9,
+  },
+  messageButtonText: { ...font.semibold, fontSize: 14, color: colors.surface },
   safeArea: { flex: 1, backgroundColor: colors.ink },
   bandTrust: { marginBottom: 14, alignSelf: 'flex-start' },
   badgeWrap: { marginTop: 14 },

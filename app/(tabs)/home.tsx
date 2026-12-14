@@ -39,7 +39,7 @@ type Filter = 'all' | 'active' | 'found' | 'recovered'
 const FILTERS: { key: Filter; label: string }[] = [
   { key: 'all', label: 'All' },
   { key: 'active', label: 'Searching' },
-  { key: 'found', label: 'Found' },
+  { key: 'found', label: 'Turned in' },
   { key: 'recovered', label: 'Recovered' },
 ]
 
@@ -129,6 +129,17 @@ const Feed = () => {
   const visible = searching
     ? searchReports(reports, query)
     : reports.filter((r) => matches(r, filter))
+  // All holds two different propositions: things people are hunting for,
+  // and things somebody already has. Shown as one grid they look alike, and
+  // a first-time visitor cannot tell what any given tile is asking of them.
+  // Under the other chips the grid is already one kind, so it stays plain.
+  const sections = !searching && filter === 'all'
+    ? [
+      { key: 'lost', title: 'People are looking for these', items: visible.filter((r) => r.kind === 'lost') },
+      { key: 'found', title: 'Turned in \u2014 is one of these yours?', items: visible.filter((r) => r.kind === 'found') },
+    ].filter((group) => group.items.length > 0)
+    : [{ key: 'one', title: null, items: visible }]
+
   const topSpot = buildHotspots(reports, 1)[0]
   const { unreadCount } = useNotifications()
 
@@ -329,18 +340,27 @@ const Feed = () => {
               </TouchableOpacity>
             </View>
           ) : (
-            <View style={styles.grid}>
-              {visible.map((report) => (
-                <TouchableOpacity
-                  key={report.id}
-                  style={styles.gridItem}
-                  activeOpacity={0.8}
-                  onPress={() => router.push(`/item/${report.id}`)}
-                >
-                  <ReportTile report={report} />
-                </TouchableOpacity>
-              ))}
-            </View>
+            sections.map((group) => (
+              <View key={group.key}>
+                {/* Only when All is showing both kinds. One heading over one
+                    grid would be noise. */}
+                {group.title && sections.length > 1 ? (
+                  <Text style={styles.groupHeading}>{group.title}</Text>
+                ) : null}
+                <View style={styles.grid}>
+                  {group.items.map((report) => (
+                    <TouchableOpacity
+                      key={report.id}
+                      style={styles.gridItem}
+                      activeOpacity={0.8}
+                      onPress={() => router.push(`/item/${report.id}`)}
+                    >
+                      <ReportTile report={report} />
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+            ))
           )}
         </View>
       </ScrollView>
@@ -412,6 +432,13 @@ const styles = StyleSheet.create({
   // Two columns with the gap coming from space-between, so an odd last tile
   // stays left aligned instead of stretching.
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
+  groupHeading: {
+    ...font.semibold,
+    fontSize: 13,
+    color: colors.inkSoft,
+    letterSpacing: 0.1,
+    marginBottom: 10,
+  },
   gridItem: { width: '48.5%', marginBottom: 12 },
   errorCard: {
     backgroundColor: colors.alertSoft,

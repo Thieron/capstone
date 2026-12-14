@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
   Alert,
-  Image,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -10,6 +9,8 @@ import {
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
+import Constants from 'expo-constants'
+import Avatar from './Avatar'
 import { usePathname, useRouter } from 'expo-router'
 import SlideOver from './SlideOver'
 import { signOut } from '../lib/auth'
@@ -41,6 +42,7 @@ const LINKS: Link[] = [
   { href: '/messages', label: 'Messages', icon: 'chatbubbles' },
   { href: '/favorites', label: 'Favorites', icon: 'heart' },
   { href: '/leaderboard', label: 'Ranks', icon: 'trophy' },
+  { href: '/settings', label: 'Settings', icon: 'settings-sharp' },
 ]
 
 const NavDrawer = ({ visible, onClose }: Props) => {
@@ -117,15 +119,9 @@ const NavDrawer = ({ visible, onClose }: Props) => {
             from the headers behind it. */}
         <View style={[styles.identity, { paddingTop: insets.top + 16 }]}>
           <View style={styles.identityTop}>
-            {avatar ? (
-              <Image source={{ uri: avatar }} style={styles.avatar} resizeMode="cover" />
-            ) : (
-              <View style={styles.avatar}>
-                <Text style={styles.avatarLetter}>
-                  {(name ?? 'G').charAt(0).toUpperCase()}
-                </Text>
-              </View>
-            )}
+            {/* The shared Avatar rather than a fourth hand-rolled one. It
+                already does the photo, the initial and a broken URL. */}
+            <Avatar uri={avatar} name={name ?? 'Guest'} size={76} />
             <TouchableOpacity
               onPress={onClose}
               hitSlop={12}
@@ -135,8 +131,24 @@ const NavDrawer = ({ visible, onClose }: Props) => {
               <Ionicons name="close" size={22} color={colors.ink} />
             </TouchableOpacity>
           </View>
-          <Text style={styles.name} numberOfLines={1}>{name ?? 'Browsing as a guest'}</Text>
-          <Text style={styles.affiliation}>University of Virginia</Text>
+          {/* Every other face in the app opens a profile. This was the last
+              one that did not, which made the most prominent thing in the
+              drawer the only inert thing in it. */}
+          {name ? (
+            <TouchableOpacity
+              onPress={() => go('/profile')}
+              accessibilityRole="button"
+              accessibilityLabel="Open your profile"
+            >
+              <Text style={styles.name} numberOfLines={1}>{name}</Text>
+              <Text style={styles.affiliation}>University of Virginia</Text>
+            </TouchableOpacity>
+          ) : (
+            <>
+              <Text style={styles.name} numberOfLines={1}>Browsing as a guest</Text>
+              <Text style={styles.affiliation}>University of Virginia</Text>
+            </>
+          )}
         </View>
 
         <View style={styles.body}>
@@ -177,6 +189,10 @@ const NavDrawer = ({ visible, onClose }: Props) => {
         {/* Pinned to the bottom, away from the destinations, so it is never
             hit while scanning the list. */}
         <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
+          {/* Worth the one line: the first thing anyone asks a tester is
+              which version they are on, and until now there was nowhere in
+              the app that said. */}
+          <Text style={styles.version}>PinIt {Constants.expoConfig?.version ?? '1.0.0'}</Text>
           {name ? (
             <TouchableOpacity
               style={styles.account}
@@ -223,17 +239,9 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     justifyContent: 'space-between',
   },
-  avatar: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarLetter: { ...font.bold, fontSize: 30, color: colors.marker },
   name: { ...font.bold, fontSize: 22, color: colors.ink, marginTop: 18, letterSpacing: -0.4 },
   affiliation: { ...font.regular, fontSize: 14, color: colors.inkMid, marginTop: 3 },
+  version: { ...font.regular, fontSize: 12, color: colors.inkSoft, marginBottom: 12 },
   // Plain rows, no card chrome. The kit lists destinations as text, which
   // reads as navigation rather than as a stack of buttons.
   body: {

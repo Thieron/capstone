@@ -539,7 +539,19 @@ const ItemDetail = () => {
               ) : null}
               {requests.map((q) => (
                 <View key={q.id} style={styles.requestCard}>
-                  <View style={styles.requestTop}>
+                  {/* The whole header opens their profile. Approving a
+                      stranger to search for your things is a judgement
+                      call, so looking them up has to be one tap. The
+                      Approve and Decline buttons are siblings of this,
+                      not children, because a touchable inside a touchable
+                      renders as nested buttons on web. */}
+                  <TouchableOpacity
+                    style={styles.requestTop}
+                    activeOpacity={0.7}
+                    onPress={() => router.push(`/user/${q.requesterId}`)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`View ${q.requesterName}'s profile`}
+                  >
                     <Avatar uri={q.requesterAvatarUrl} name={q.requesterName} size={36} />
                     <View style={{ flex: 1 }}>
                       <Text style={styles.requestName}>{q.requesterName}</Text>
@@ -552,7 +564,8 @@ const ItemDetail = () => {
                         <TrustBadge trust={trustForUser(reports, q.requesterId)} detailed />
                       </View>
                     </View>
-                  </View>
+                    <Ionicons name="chevron-forward" size={16} color={colors.inkSoft} />
+                  </TouchableOpacity>
                   {q.status === 'pending' ? (
                     <View style={styles.requestActions}>
                       <TouchableOpacity disabled={busy} style={[styles.action, styles.approve, busy && styles.disabled]}

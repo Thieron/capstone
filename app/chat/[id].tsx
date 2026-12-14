@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AppState, FlatList, Image, KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native'
+import { AppState, FlatList, KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import { supabase } from '../../lib/supabase'
+import Avatar from '../../components/Avatar'
 import { ChatMessage, mergeMessages } from '../../lib/chat'
 import { fetchChatThread, type ThreadSearch } from '../../lib/messages'
 import { reportError } from '../../lib/reports'
@@ -11,7 +12,7 @@ import { useReports } from '../../context/ReportsContext'
 import { colors } from '../../theme/colors'
 import { font } from '../../theme/type'
 
-type Partner = { name: string; avatar_url: string | null; report_id: string; report_title: string }
+type Partner = { id: string; name: string; avatar_url: string | null; report_id: string; report_title: string }
 type Draft = { clientId: string; body: string }
 
 // Source / AI Citation
@@ -40,7 +41,6 @@ function Conversation({ requestId, userId }: { requestId: string; userId: string
   const [failed, setFailed] = useState<Draft | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [connected, setConnected] = useState(false)
-  const [avatarFailed, setAvatarFailed] = useState(false)
   const [reload, setReload] = useState(0)
   // Every search shared with this person, oldest first. Empty until loaded.
   const [thread, setThread] = useState<ThreadSearch[]>([])
@@ -176,9 +176,21 @@ function Conversation({ requestId, userId }: { requestId: string; userId: string
           <TouchableOpacity accessibilityLabel="Back" onPress={goBack} style={styles.back}>
             <Ionicons name="chevron-back" size={24} color={colors.surface} />
           </TouchableOpacity>
-          {partner?.avatar_url?.startsWith('https://') && !avatarFailed ? (
-            <Image source={{ uri: partner.avatar_url }} style={styles.avatar} onError={() => setAvatarFailed(true)} />
-          ) : <View style={[styles.avatar, styles.initial]}><Text style={styles.initialText}>{partner?.name.charAt(0).toUpperCase() || '?'}</Text></View>}
+          {/* The shared Avatar already handles the photo, the initial
+              fallback and a broken URL, which this screen used to redo by
+              hand with its own avatarFailed state. */}
+          {partner ? (
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={() => router.push(`/user/${partner.id}`)}
+              accessibilityRole="button"
+              accessibilityLabel={`View ${partner.name}'s profile`}
+            >
+              <Avatar uri={partner.avatar_url} name={partner.name} size={42} />
+            </TouchableOpacity>
+          ) : (
+            <Avatar uri={null} name="?" size={42} />
+          )}
           <View style={styles.flex}>
             <Text style={styles.name} numberOfLines={1}>{partner?.name || 'Search conversation'}</Text>
             {partner ? <TouchableOpacity onPress={() => router.push(`/item/${partner.report_id}`)}>
@@ -241,9 +253,7 @@ function Conversation({ requestId, userId }: { requestId: string; userId: string
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background }, flex: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, backgroundColor: colors.ink },
-  back: { paddingVertical: 10 }, avatar: { width: 42, height: 42, borderRadius: 21 },
-  initial: { backgroundColor: colors.markerSoft, alignItems: 'center', justifyContent: 'center' },
-  initialText: { ...font.bold, color: colors.ink, fontSize: 18 },
+  back: { paddingVertical: 10 },
   name: { ...font.semibold, color: colors.surface, fontSize: 16 }, subtitle: { ...font.regular, color: '#CBD1DF', fontSize: 12, marginTop: 3 },
   notice: { ...font.regular, fontSize: 12, color: colors.inkSoft, textAlign: 'center', padding: 6 },
   history: { padding: 16, paddingBottom: 24 }, empty: { ...font.regular, color: colors.inkSoft, textAlign: 'center', marginTop: 32 },

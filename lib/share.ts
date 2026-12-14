@@ -1,17 +1,36 @@
 import { Platform, Share } from 'react-native'
 
-// Where a shared link points. On web the app knows its own origin, so a link
-// shared from localhost points at localhost and one shared from the deployed
-// site points at the deployed site, with nothing to keep in step by hand.
-// Native has no origin of its own, so it falls back to this, which is the one
-// line to change once PinIt is hosted somewhere real.
-const FALLBACK_ORIGIN = 'http://localhost:8081'
+// Where a shared link points.
+//
+// On web the app knows its own origin, so a link shared from localhost
+// points at localhost and one shared from a deployed site points at the
+// deployed site, with nothing to keep in step by hand.
+//
+// Native has no origin of its own. It used to fall back to localhost:8081,
+// which meant every link shared from a phone was dead on arrival: the only
+// device it could possibly open on was the one running the dev server.
+//
+// So, in order: a public origin if one is configured, otherwise the app's
+// own scheme. A blue-09:// link opens the item for anyone who has PinIt
+// installed, which is strictly better than a localhost link that opens for
+// nobody. Set EXPO_PUBLIC_WEB_ORIGIN once the web build is hosted and every
+// shared link becomes an ordinary URL that works for everybody.
+const PUBLIC_ORIGIN = (process.env.EXPO_PUBLIC_WEB_ORIGIN ?? '').trim().replace(/\/+$/, '')
+
+export const APP_SCHEME = 'blue-09'
 
 export function reportUrl(reportId: string) {
   if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.origin) {
     return `${window.location.origin}/item/${reportId}`
   }
-  return `${FALLBACK_ORIGIN}/item/${reportId}`
+  if (PUBLIC_ORIGIN) return `${PUBLIC_ORIGIN}/item/${reportId}`
+  return `${APP_SCHEME}://item/${reportId}`
+}
+
+/** True when a shared link only opens for someone who already has the app. */
+export function linkNeedsApp() {
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.origin) return false
+  return !PUBLIC_ORIGIN
 }
 
 // shared  the OS or browser sheet took it
@@ -26,7 +45,11 @@ export async function shareReport(reportId: string, title: string): Promise<Shar
   if (Platform.OS !== 'web') {
     try {
       // message carries the url too, because Android ignores the url field.
-      const result = await Share.share({ message: `${title} on PinIt\n${url}`, url, title })
+      // Say so when the link only opens in the app, rather than letting
+      // somebody tap a blue-09:// link they cannot use and conclude the
+      // app is broken.
+      const note = linkNeedsApp() ? '\n\nOpens in the PinIt app.' : ''
+      const result = await Share.share({ message: `${title} on PinIt\n${url}${note}`, url, title })
       return result.action === Share.dismissedAction ? 'dismissed' : 'shared'
     } catch {
       return 'failed'

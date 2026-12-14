@@ -3,6 +3,7 @@ import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } 
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
+import Avatar from '../components/Avatar'
 import ScreenHeader, { useHeaderScroll } from '../components/ScreenHeader'
 import { useReports } from '../context/ReportsContext'
 import { useNotifications } from '../context/NotificationsContext'
@@ -145,19 +146,27 @@ const Messages = () => {
             const preview = c.lastBody == null
                 ? 'No messages yet. Say hello.'
                 : `${c.lastSenderId === userId ? 'You: ' : ''}${c.lastBody}`
+            // Two targets, side by side rather than nested: the photo goes
+            // to the person, everything else goes to the thread. A touchable
+            // inside a touchable renders as nested buttons on web, which
+            // React refuses to mount.
             return (
-                <TouchableOpacity
-                    key={c.requestId}
-                    style={styles.thread}
-                    activeOpacity={0.7}
-                    onPress={() => open(c)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${c.partnerName}, ${c.reportTitle}${unread ? `, ${c.unreadCount} unread` : ''}`}
-                >
-                    <View style={styles.avatar}>
-                        <Text style={styles.avatarLetter}>{c.partnerName.charAt(0).toUpperCase() || '?'}</Text>
-                    </View>
-                    <View style={styles.threadBody}>
+                <View key={c.requestId} style={styles.thread}>
+                    <TouchableOpacity
+                        activeOpacity={0.7}
+                        onPress={() => router.push(`/user/${c.partnerId}`)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`View ${c.partnerName}'s profile`}
+                    >
+                        <Avatar uri={c.partnerAvatar} name={c.partnerName} size={44} />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        style={styles.threadBody}
+                        activeOpacity={0.7}
+                        onPress={() => open(c)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${c.partnerName}, ${c.reportTitle}${unread ? `, ${c.unreadCount} unread` : ''}`}
+                    >
                         <View style={styles.topLine}>
                             <Text style={[styles.name, unread && styles.nameUnread]} numberOfLines={1}>
                                 {c.partnerName}
@@ -194,8 +203,8 @@ const Messages = () => {
                                 </View>
                             ) : null}
                         </View>
-                    </View>
-                </TouchableOpacity>
+                    </TouchableOpacity>
+                </View>
             )
         })
     }
@@ -271,15 +280,6 @@ const styles = StyleSheet.create({
         padding: 14,
         marginBottom: 9,
     },
-    avatar: {
-        width: 44,
-        height: 44,
-        borderRadius: 22,
-        backgroundColor: colors.markerSoft,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    avatarLetter: { ...font.bold, fontSize: 18, color: colors.marker },
     threadBody: { flex: 1, gap: 3 },
     topLine: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
     name: { ...font.semibold, flex: 1, fontSize: 15, color: colors.ink },

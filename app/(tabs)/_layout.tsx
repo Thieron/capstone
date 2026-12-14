@@ -36,7 +36,10 @@ export default function TabsLayout() {
         options={{
           title: 'Feed',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="list" color={(color ?? colors.faint) as string} size={size} />
+            // Not "list": that is three stacked lines, same as the menu
+          // button in the top right of this very screen, so the two read
+          // as the same control. The feed is a grid of tiles anyway.
+          <Ionicons name="grid" color={(color ?? colors.faint) as string} size={size} />
           ),
         }}
       />
