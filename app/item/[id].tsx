@@ -271,6 +271,17 @@ const ItemDetail = () => {
         title={found ? 'Found item' : 'Lost item'}
         scrolled={scrolled}
         onBack={goBack}
+        actions={
+          // Owner only, and not once it is recovered: the database refuses
+          // that edit, so offering the button would be a dead end.
+          isOwner && report?.status !== 'resolved' ? (
+            <HeaderButton
+              icon="create-outline"
+              label="Edit this report"
+              onPress={() => router.push(`/edit/${report!.id}`)}
+            />
+          ) : undefined
+        }
       />
 
       <ScrollView

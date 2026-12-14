@@ -92,6 +92,10 @@ type ReportsContextType = {
   leaderboard: LeaderboardRow[]
   requests: JoinRequest[]
   addReport: (input: NewReportInput) => Promise<void>
+  editReport: (
+    id: string,
+    changes: { title: string; description: string; rewardCents: number | null; venmoHandle: string | null },
+  ) => Promise<void>
   reopenReport: (id: string) => Promise<void>
   deleteReport: (id: string) => Promise<void>
   resolveReport: (id: string) => Promise<void>
@@ -302,6 +306,51 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  /**
+   * Owner edits to a posted report. Only the three columns the database
+   * grants, so a bug here cannot quietly rewrite status or the expiry.
+   * The Venmo handle is a separate table and so a separate write.
+   */
+  const editReport = async (
+    id: string,
+    changes: { title: string; description: string; rewardCents: number | null; venmoHandle: string | null },
+  ) => {
+    const owner = currentUser.current
+    if (!owner) throw new Error('Sign in to edit your report.')
+
+    const { data, error } = await supabase
+      .from('lost_reports')
+      .update({
+        title: changes.title,
+        description: changes.description,
+        reward_cents: changes.rewardCents,
+      })
+      .eq('id', id)
+      .eq('owner_id', owner)
+      .select()
+      .maybeSingle()
+    if (error) throw error
+    if (!data) throw new Error('That report is no longer yours to edit.')
+
+    // Dropping the reward deletes the handle in the database already, so
+    // only the cases where a handle should exist are handled here.
+    if (changes.rewardCents && changes.venmoHandle) {
+      const { error: payoutError } = await supabase
+        .from('report_payouts')
+        .upsert({ report_id: id, venmo_handle: changes.venmoHandle }, { onConflict: 'report_id' })
+      if (payoutError) throw new Error('Saved, but the Venmo username did not.')
+    } else if (changes.rewardCents && !changes.venmoHandle) {
+      const { error: payoutError } = await supabase
+        .from('report_payouts').delete().eq('report_id', id)
+      if (payoutError) throw new Error('Saved, but the Venmo username did not come off.')
+    }
+
+    if (owner === currentUser.current) {
+      setReports((previous) => previous.map((report) => report.id === id ? toReport(data) : report))
+      await refreshReports()
+    }
+  }
+
   const updateReport = async (id: string, changes: { status?: 'resolved'; expires_at?: string }) => {
     const owner = currentUser.current
     if (!owner) throw new Error('Sign in to update your report.')
@@ -506,6 +555,7 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
         leaderboard,
         requests: namedRequests,
         addReport,
+        editReport,
         reopenReport,
         deleteReport,
         resolveReport,
