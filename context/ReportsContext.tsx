@@ -28,6 +28,8 @@ export type Report = {
   expiresAt: Date
   /** Set once the owner has used their single 24 hour extension. */
   extendedAt: Date | null
+  /** Reward the poster promised, in cents. Null when none is offered. */
+  rewardCents: number | null
   status: 'active' | 'ready_for_pickup' | 'resolved'
   /** Meters around the pin that get notified (search_radius_m). */
   searchRadius: number
@@ -66,6 +68,8 @@ type NewReportInput = {
   searchRadius?: number
   /** True for "Request to Join": the owner approves each helper. */
   requiresApproval?: boolean
+  /** Reward promised, in whole cents, 100 to 20000. Lost reports only. */
+  rewardCents?: number | null
   /** Defaults to 'lost'. A 'found' report is born ready for pickup. */
   kind?: 'lost' | 'found'
   /** Where a found item is right now. Required by the database for 'found'. */
@@ -258,6 +262,9 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
         // False lets join requests through without the owner approving them.
         // Defaults to true, the original behavior. Added with Claude on 2026-11-20.
         requires_approval: input.requiresApproval ?? true,
+        // Displayed only. The app never holds or moves the money, and a
+        // database trigger refuses a reward on a found report. #22.
+        reward_cents: input.rewardCents ?? null,
         // A found report is born ready for pickup. status, dropped_off_by and
         // dropped_off_at are set by a database trigger rather than sent from
         // here, so a client cannot post straight into 'resolved' or credit a

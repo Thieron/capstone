@@ -35,6 +35,11 @@ import type { Coordinate } from '../../lib/campus'
 import { reportError } from '../../lib/reports'
 import { useToast } from '../../context/ToastContext'
 import { tapLight, tapSuccess, tapWarning } from '../../lib/haptics'
+import {
+  formatReward,
+  parseReward,
+  REWARD_MAX_LABEL,
+} from '../../lib/reward'
 import { colors, layout, shadow } from '../../theme/colors'
 import { font } from '../../theme/type'
 import { knownBuildings, suggestBuildings } from '../../lib/hotspots'
@@ -303,6 +308,9 @@ const ReportScreen = () => {
 
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
+  // Kept as the typed text, not a number, so a half-finished amount is
+  // never silently rounded while someone is still typing it.
+  const [reward, setReward] = useState('')
   const [location, setLocation] = useState('')
   const [pin, setPin] = useState<Coordinate | null>(null)
   const [locationMode, setLocationMode] = useState<LocationMode>('area')
@@ -449,6 +457,7 @@ const ReportScreen = () => {
     setRadius(SEARCH_RADIUS.default)
     setKind('lost')
     setHeldAt('')
+    setReward('')
     setAttempted(false)
     setError('')
   }
@@ -471,6 +480,7 @@ const ReportScreen = () => {
         setLocationMode(draft.locationMode as LocationMode)
         setKind((draft.kind as Kind) ?? 'lost')
         setHeldAt(draft.heldAt ?? '')
+        setReward(draft.reward ?? '')
         setRadius(draft.radius)
         setVisibility(draft.visibility as Visibility)
         if (draft.latitude != null && draft.longitude != null) {
@@ -493,6 +503,7 @@ const ReportScreen = () => {
       heldAt,
       title,
       description,
+      reward,
       location,
       building,
       floor,
@@ -504,7 +515,7 @@ const ReportScreen = () => {
       visibility,
     }
     if (worthSaving(draft)) void saveDraft(draft)
-  }, [step, title, description, location, building, floor, room, locationMode, pin, radius, visibility])
+  }, [step, title, description, reward, location, building, floor, room, locationMode, pin, radius, visibility])
 
   const discardDraft = () => {
     tapLight()
@@ -532,7 +543,7 @@ const ReportScreen = () => {
   // Where stays optional, the way it was on the single page.
   const stepBlocked = () =>
     (step === 0 && found && !heldAt.trim()) ||
-    (step === 1 && (!title.trim() || !description.trim()))
+    (step === 1 && (!title.trim() || !description.trim() || !!parseReward(reward).error))
 
   const goNext = () => {
     if (stepBlocked()) {
@@ -603,6 +614,9 @@ const ReportScreen = () => {
         // A found item is always approved by the finder.
         requiresApproval: found ? true : visibility !== 'public',
         searchRadius: radius,
+        // Lost reports only. parseReward returns null for an empty field,
+        // which is the normal case.
+        rewardCents: found ? null : parseReward(reward).cents,
         kind,
         // Only meaningful for a found item, and the database rejects a found
         // report without it.
@@ -931,6 +945,26 @@ const ReportScreen = () => {
               />
             </Field>
 
+            {/* A found item is already in someone's hands, so there is
+                nothing to offer a reward for. The database refuses one too. */}
+            {found ? null : (
+              <Field
+                label="Reward"
+                hint={`Optional. What you would pay to get it back, up to ${REWARD_MAX_LABEL}. PinIt only shows the amount, it does not handle the money.`}
+                error={parseReward(reward).error ?? undefined}
+              >
+                <Input
+                  editable={!saving}
+                  placeholder="25"
+                  value={reward}
+                  onChangeText={setReward}
+                  keyboardType="decimal-pad"
+                  invalid={!!parseReward(reward).error}
+                  accessibilityLabel="Reward amount in dollars"
+                />
+              </Field>
+            )}
+
             <Field label="Photo" optional>
               {/* One surface, not three. The box is the photo slot: empty it
                   invites a shot, filled it is the preview. Tapping it takes a
@@ -1003,6 +1037,13 @@ const ReportScreen = () => {
                 value={imageUri ? 'Added' : 'None'}
                 onEdit={() => setStep(1)}
               />
+              {found ? null : (
+                <ReviewRow
+                  label="Reward"
+                  value={formatReward(parseReward(reward).cents) ?? 'None'}
+                  onEdit={() => setStep(1)}
+                />
+              )}
               <ReviewRow
                 label="Where"
                 value={placeSummary()}

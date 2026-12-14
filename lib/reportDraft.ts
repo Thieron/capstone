@@ -23,6 +23,7 @@ export type ReportDraft = {
   locationMode: string
   kind: string
   heldAt: string
+  reward: string
   latitude: number | null
   longitude: number | null
   radius: number

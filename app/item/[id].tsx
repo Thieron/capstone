@@ -31,6 +31,7 @@ import { trustForUser } from '../../lib/trust'
 import { tapLight, tapSuccess } from '../../lib/haptics'
 import ScreenHeader, { HeaderButton, useHeaderScroll } from '../../components/ScreenHeader'
 import Avatar from '../../components/Avatar'
+import RewardBadge from '../../components/RewardBadge'
 import { colors, layout, shadow } from '../../theme/colors'
 import { font } from '../../theme/type'
 import { STATE_COLOR, STATE_TINT, labelOf, stateOf, timeLeft } from '../../lib/reportState'
@@ -301,6 +302,19 @@ const ItemDetail = () => {
           </View>
 
           <Text style={styles.title}>{report.title}</Text>
+
+          {/* The disclaimer rides with the badge rather than living in a
+              footer. Someone deciding whether to go looking for this should
+              read what the reward is and what it is not in the same glance. */}
+          {report.rewardCents ? (
+            <View style={styles.rewardBlock}>
+              <RewardBadge cents={report.rewardCents} size="large" />
+              <Text style={styles.rewardNote}>
+                Offered by the person who posted this. PinIt shows the amount
+                and does not handle the payment.
+              </Text>
+            </View>
+          ) : null}
 
           <View style={styles.factRow}>
             <Ionicons name="time-outline" size={15} color={colors.inkSoft} />
@@ -589,6 +603,8 @@ const styles = StyleSheet.create({
   },
   heroEmptyText: { ...font.medium, color: colors.inkSoft, fontSize: 13 },
   title: { ...font.bold, fontSize: 26, color: colors.ink, marginTop: 14, letterSpacing: -0.6 },
+  rewardBlock: { gap: 7, marginTop: 12 },
+  rewardNote: { ...font.regular, fontSize: 12, lineHeight: 17, color: colors.inkSoft },
   heroWrap: { position: 'relative' },
   heart: {
     position: 'absolute',
