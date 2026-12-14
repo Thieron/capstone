@@ -1,8 +1,7 @@
 import { useEffect } from 'react'
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
-import { Ionicons } from '@expo/vector-icons'
 import { supabase } from '../lib/supabase'
 import { colors, layout } from '../theme/colors'
 import { font } from '../theme/type'
@@ -31,9 +30,10 @@ const Landing = () => {
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.column}>
           <View style={styles.brand}>
-            <View style={styles.mark}>
-              <Ionicons name="location" size={30} color={colors.surface} />
-            </View>
+            {/* The real app icon, not a stand-in. Showing the same mark
+                here as on the home screen is the point, so someone who
+                installs it recognises what they opened. */}
+            <Image source={require('../assets/icon.png')} style={styles.mark} />
             <Text style={styles.title}>PinIt</Text>
             <Text style={styles.tagline}>
               Drop a pin where you lost it. People nearby get notified.
@@ -86,13 +86,12 @@ const styles = StyleSheet.create({
   },
   column: { width: '100%', maxWidth: 400 },
   brand: { alignItems: 'center', marginBottom: 40 },
+  // Sized and rounded like an installed icon. The artwork carries its own
+  // stone background, which is what makes it legible on the navy.
   mark: {
-    width: 64,
-    height: 64,
+    width: 76,
+    height: 76,
     borderRadius: 18,
-    backgroundColor: colors.marker,
-    alignItems: 'center',
-    justifyContent: 'center',
     marginBottom: 18,
   },
   title: { ...font.bold, fontSize: 42, color: colors.surface, letterSpacing: -1.2 },
