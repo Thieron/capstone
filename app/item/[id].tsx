@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import NotifyReturn from '../../components/NotifyReturn'
+import { formatReward } from '../../lib/reward'
+import { venmoChargeUrl } from '../../lib/venmo'
 import { reportError } from '../../lib/reports'
 import {
   Alert,
+  Linking,
   Platform,
   RefreshControl,
   ScrollView,
@@ -84,6 +87,22 @@ const ItemDetail = () => {
   const report = getReport(id)
   const requests = report ? requestsForReport(report.id) : []
   const isOwner = !!userId && report?.ownerId === userId
+
+  // The handle lives in report_payouts, whose policy answers only the
+  // owner and the people they approved. An empty result is the normal
+  // case, and it is also what a stranger gets, so no check is needed here.
+  const [venmoHandle, setVenmoHandle] = useState<string | null>(null)
+  useEffect(() => {
+    let active = true
+    if (!report?.rewardCents || !userId) { setVenmoHandle(null); return }
+    supabase
+      .from('report_payouts')
+      .select('venmo_handle')
+      .eq('report_id', report.id)
+      .maybeSingle()
+      .then(({ data }) => { if (active) setVenmoHandle(data?.venmo_handle ?? null) })
+    return () => { active = false }
+  }, [report?.id, report?.rewardCents, userId])
   const mine = requests.find((q) => q.requesterId === userId)
   // False for searches posted as "Everyone": joining is approved straight away.
   const needsApproval = report?.requiresApproval ?? true
@@ -438,6 +457,26 @@ const ItemDetail = () => {
                   {report.status === 'active' ? <NotifyReturn key={`${userId}:${mine.id}`} reportId={report.id} /> : null}
                 </View>
               ) : null}
+              {/* Only once the owner has approved this person. txn=charge
+                  asks; the owner still approves it inside Venmo, so a tap
+                  here moves nothing on its own. */}
+              {mine.status === 'approved' && venmoHandle && report.rewardCents ? (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  style={styles.venmoButton}
+                  onPress={() => {
+                    tapLight()
+                    void Linking.openURL(
+                      venmoChargeUrl(venmoHandle, report.rewardCents!, report.title),
+                    )
+                  }}
+                >
+                  <Ionicons name="logo-venmo" size={18} color={colors.surface} />
+                  <Text style={styles.venmoButtonText}>
+                    Request {formatReward(report.rewardCents)} on Venmo
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
           ) : null}
 
@@ -567,6 +606,19 @@ export default ItemDetail
 
 const styles = StyleSheet.create({
   participantActions: { flexDirection: 'row', gap: 10, marginTop: 18 },
+  // Venmo's own blue. The reward pill is navy and this is the one place
+  // the app points at somebody else's product, so it wears their colour.
+  venmoButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 10,
+    borderRadius: 9,
+    paddingVertical: 13,
+    backgroundColor: '#008CFF',
+  },
+  venmoButtonText: { ...font.semibold, color: colors.surface, fontSize: 15 },
   participantMessage: { flex: 1, marginTop: 0 },
   disabled: { opacity: 0.5 },
   error: { ...font.regular, color: colors.danger, marginTop: 12 },

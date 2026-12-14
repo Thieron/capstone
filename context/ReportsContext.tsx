@@ -70,6 +70,7 @@ type NewReportInput = {
   requiresApproval?: boolean
   /** Reward promised, in whole cents, 100 to 20000. Lost reports only. */
   rewardCents?: number | null
+  venmoHandle?: string | null
   /** Defaults to 'lost'. A 'found' report is born ready for pickup. */
   kind?: 'lost' | 'found'
   /** Where a found item is right now. Required by the database for 'found'. */
@@ -273,6 +274,20 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
         return_location: input.returnLocation?.trim() || null,
       }).select().single()
       if (error) throw error
+
+      // Its own table, so the handle is not in the row the whole feed
+      // reads. Written after the report because it keys off the new id.
+      // A failure here leaves a posted report with no Venmo button, which
+      // is why the message says so rather than pretending nothing happened.
+      if (input.venmoHandle) {
+        const { error: payoutError } = await supabase
+          .from('report_payouts')
+          .insert({ report_id: data.id, venmo_handle: input.venmoHandle })
+        if (payoutError) {
+          throw new Error('Your report posted, but the Venmo username did not save.')
+        }
+      }
+
       if (owner === currentUser.current) {
         setReports((previous) => [toReport(data), ...previous.filter((report) => report.id !== data.id)])
         // Reminds the owner a few hours before the search expires. Found

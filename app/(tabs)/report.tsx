@@ -35,6 +35,7 @@ import type { Coordinate } from '../../lib/campus'
 import { reportError } from '../../lib/reports'
 import { useToast } from '../../context/ToastContext'
 import { tapLight, tapSuccess, tapWarning } from '../../lib/haptics'
+import { parseHandle } from '../../lib/venmo'
 import {
   formatReward,
   parseReward,
@@ -311,6 +312,7 @@ const ReportScreen = () => {
   // Kept as the typed text, not a number, so a half-finished amount is
   // never silently rounded while someone is still typing it.
   const [reward, setReward] = useState('')
+  const [venmo, setVenmo] = useState('')
   const [location, setLocation] = useState('')
   const [pin, setPin] = useState<Coordinate | null>(null)
   const [locationMode, setLocationMode] = useState<LocationMode>('area')
@@ -458,6 +460,7 @@ const ReportScreen = () => {
     setKind('lost')
     setHeldAt('')
     setReward('')
+    setVenmo('')
     setAttempted(false)
     setError('')
   }
@@ -481,6 +484,7 @@ const ReportScreen = () => {
         setKind((draft.kind as Kind) ?? 'lost')
         setHeldAt(draft.heldAt ?? '')
         setReward(draft.reward ?? '')
+        setVenmo(draft.venmo ?? '')
         setRadius(draft.radius)
         setVisibility(draft.visibility as Visibility)
         if (draft.latitude != null && draft.longitude != null) {
@@ -504,6 +508,7 @@ const ReportScreen = () => {
       title,
       description,
       reward,
+      venmo,
       location,
       building,
       floor,
@@ -515,7 +520,7 @@ const ReportScreen = () => {
       visibility,
     }
     if (worthSaving(draft)) void saveDraft(draft)
-  }, [step, title, description, reward, location, building, floor, room, locationMode, pin, radius, visibility])
+  }, [step, title, description, reward, venmo, location, building, floor, room, locationMode, pin, radius, visibility])
 
   const discardDraft = () => {
     tapLight()
@@ -543,7 +548,7 @@ const ReportScreen = () => {
   // Where stays optional, the way it was on the single page.
   const stepBlocked = () =>
     (step === 0 && found && !heldAt.trim()) ||
-    (step === 1 && (!title.trim() || !description.trim() || !!parseReward(reward).error))
+    (step === 1 && (!title.trim() || !description.trim() || !!parseReward(reward).error || !!parseHandle(venmo).error))
 
   const goNext = () => {
     if (stepBlocked()) {
@@ -617,6 +622,8 @@ const ReportScreen = () => {
         // Lost reports only. parseReward returns null for an empty field,
         // which is the normal case.
         rewardCents: found ? null : parseReward(reward).cents,
+        // Only with a reward. The database enforces the same pairing.
+        venmoHandle: found || !parseReward(reward).cents ? null : parseHandle(venmo).handle,
         kind,
         // Only meaningful for a found item, and the database rejects a found
         // report without it.
@@ -964,6 +971,29 @@ const ReportScreen = () => {
                 />
               </Field>
             )}
+
+            {/* Only once there is a reward. A payment handle with nothing
+                to pay is a personal detail collected for no reason, and
+                the database refuses the row anyway. */}
+            {!found && parseReward(reward).cents ? (
+              <Field
+                label="Venmo"
+                optional
+                hint="Only people you approve can see this. They get a button that asks you for the reward in Venmo, and you approve it there."
+                error={parseHandle(venmo).error ?? undefined}
+              >
+                <Input
+                  editable={!saving}
+                  placeholder="your-venmo-username"
+                  value={venmo}
+                  onChangeText={setVenmo}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  invalid={!!parseHandle(venmo).error}
+                  accessibilityLabel="Your Venmo username"
+                />
+              </Field>
+            ) : null}
 
             <Field label="Photo" optional>
               {/* One surface, not three. The box is the photo slot: empty it

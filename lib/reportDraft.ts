@@ -24,6 +24,7 @@ export type ReportDraft = {
   kind: string
   heldAt: string
   reward: string
+  venmo: string
   latitude: number | null
   longitude: number | null
   radius: number
