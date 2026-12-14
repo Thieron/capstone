@@ -32,7 +32,7 @@ import * as ImagePicker from 'expo-image-picker'
 import CampusMap from '../../components/CampusMap'
 import { useReports } from '../../context/ReportsContext'
 import type { Coordinate } from '../../lib/campus'
-import { reportError } from '../../lib/reports'
+import { DESCRIPTION_MAX, TITLE_MAX, reportError } from '../../lib/reports'
 import { useToast } from '../../context/ToastContext'
 import { tapLight, tapSuccess, tapWarning } from '../../lib/haptics'
 import {
@@ -539,10 +539,24 @@ const ReportScreen = () => {
     return 'Not given'
   }
 
-  // Only step 2 can block, because only title and description are required.
-  // Where stays optional, the way it was on the single page.
+  // Where used to be optional, which let a report through with no pin and
+  // no words. That report cannot do the one thing this app is for: the
+  // radius alert needs coordinates, the map tab plots coordinates, and
+  // without either the posting is just a line in a list.
+  //
+  // So step one asks for both, and they do different jobs. The pin is what
+  // the software uses. The description is what a person uses, because a
+  // 150 m circle is most of a block and "near the steps" is what actually
+  // finds a thing.
+  const missingPlace = () => {
+    if (!pin) return 'pin'
+    if (locationMode === 'area' && !location.trim()) return 'area'
+    if (locationMode === 'exact' && !building.trim()) return 'building'
+    return null
+  }
+
   const stepBlocked = () =>
-    (step === 0 && found && !heldAt.trim()) ||
+    (step === 0 && (!!missingPlace() || (found && !heldAt.trim()))) ||
     (step === 1 && (!title.trim() || !description.trim() || !!parseReward(reward).error))
 
   const goNext = () => {
@@ -755,10 +769,20 @@ const ReportScreen = () => {
                 <Ionicons
                   name={pin ? 'pin' : 'pin-outline'}
                   size={15}
-                  color={pin ? colors.marker : colors.inkSoft}
+                  color={pin ? colors.marker : attempted ? colors.alert : colors.inkSoft}
                 />
-                <Text style={styles.mapHint} numberOfLines={1}>
-                  {pin ? 'Pin placed. Tap to move it.' : 'Tap the map to drop a pin.'}
+                {/* The pill is the only place a missing pin can be called
+                    out. A line under the map would sit a screen away from
+                    the thing it is complaining about. */}
+                <Text
+                  style={[styles.mapHint, !pin && attempted && styles.mapHintError]}
+                  numberOfLines={1}
+                >
+                  {pin
+                    ? 'Pin placed. Tap to move it.'
+                    : attempted
+                      ? 'Drop a pin so people nearby get alerted'
+                      : 'Tap the map to drop a pin.'}
                 </Text>
                 {pin ? (
                   <TouchableOpacity
@@ -793,6 +817,7 @@ const ReportScreen = () => {
                   editable={!saving}
                   placeholder="Newcomb Hall information desk"
                   value={heldAt}
+                  maxLength={200}
                   onChangeText={(text) => { setHeldAt(text); setError('') }}
                   invalid={attempted && !heldAt.trim()}
                   accessibilityLabel="Where the item is now"
@@ -845,22 +870,33 @@ const ReportScreen = () => {
                   editable={!saving}
                   placeholder="Outside Clark Library, near the steps"
                   value={location}
-                  onChangeText={setLocation}
+                  maxLength={200}
+                  onChangeText={(text) => { setLocation(text); setError('') }}
+                  invalid={attempted && !location.trim()}
                   accessibilityLabel="General area"
                 />
+                {attempted && !location.trim() ? (
+                  <Text style={styles.fieldError}>
+                    Say roughly where. A pin alone covers most of a block.
+                  </Text>
+                ) : null}
               </Field>
             ) : (
               <>
-                <Field label="Building" optional>
+                <Field label="Building">
                   <Input
                     icon="business-outline"
                     editable={!saving}
                     placeholder="Rice Hall"
                     value={building}
-                    onChangeText={setBuilding}
+                    onChangeText={(text) => { setBuilding(text); setError('') }}
+                    invalid={attempted && !building.trim()}
                     maxLength={100}
                     accessibilityLabel="Building"
                   />
+                  {attempted && !building.trim() ? (
+                    <Text style={styles.fieldError}>Name the building</Text>
+                  ) : null}
                 </Field>
                 {suggestions.length > 0 ? (
                   <View style={styles.suggestRow}>
@@ -923,6 +959,7 @@ const ReportScreen = () => {
                 editable={!saving}
                 placeholder="Black AirPods case"
                 value={title}
+                maxLength={TITLE_MAX}
                 onChangeText={setTitle}
                 invalid={titleMissing}
                 accessibilityLabel="Item name"
@@ -938,6 +975,7 @@ const ReportScreen = () => {
                 editable={!saving}
                 placeholder="Color, brand, stickers, anything distinctive"
                 value={description}
+                maxLength={DESCRIPTION_MAX}
                 onChangeText={setDescription}
                 multiline
                 invalid={descriptionMissing}
@@ -1301,6 +1339,7 @@ const styles = StyleSheet.create({
   optional: { ...font.regular, fontSize: 13, color: colors.inkSoft },
   fieldErrorRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   fieldError: { ...font.medium, fontSize: 13, color: colors.alert },
+  mapHintError: { ...font.medium, color: colors.alert },
   fieldHint: { ...font.regular, fontSize: 12, color: colors.inkSoft, lineHeight: 17 },
   inputWrap: {
     flexDirection: 'row',

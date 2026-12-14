@@ -16,6 +16,7 @@ import * as ImagePicker from 'expo-image-picker'
 import { supabase } from '../../lib/supabase'
 import { useReports } from '../../context/ReportsContext'
 import { useToast } from '../../context/ToastContext'
+import { DISPLAY_NAME_MAX } from '../../lib/reports'
 import { avatarUrlFrom, removeAvatar, uploadAvatar } from '../../lib/avatar'
 import Avatar from '../../components/Avatar'
 import { endDeadSession, isSessionGone, SESSION_GONE_MESSAGE } from '../../lib/authError'
@@ -265,6 +266,7 @@ const Profile = () => {
                   value={draftName}
                   onChangeText={setDraftName}
                   autoFocus
+                  maxLength={DISPLAY_NAME_MAX}
                   placeholder="Display name"
                   placeholderTextColor={colors.inkSoft}
                 />

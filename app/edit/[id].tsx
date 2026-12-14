@@ -12,6 +12,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import FormField from '../../components/FormField'
 import ScreenHeader from '../../components/ScreenHeader'
 import { useReports } from '../../context/ReportsContext'
+import { DESCRIPTION_MAX, TITLE_MAX } from '../../lib/reports'
 import { parseReward, REWARD_MAX_LABEL } from '../../lib/reward'
 import { tapLight, tapSuccess } from '../../lib/haptics'
 import { colors, layout } from '../../theme/colors'
@@ -103,6 +104,7 @@ const EditReport = () => {
             value={title}
             onChangeText={setTitle}
             editable={!saving}
+            maxLength={TITLE_MAX}
             hint="What someone would call it if they picked it up."
           />
 
@@ -111,6 +113,7 @@ const EditReport = () => {
             value={description}
             onChangeText={setDescription}
             editable={!saving}
+            maxLength={DESCRIPTION_MAX}
             multiline
             numberOfLines={4}
             hint="Details only the owner would know make it yours."
