@@ -42,6 +42,7 @@ const LINKS: Link[] = [
   { href: '/messages', label: 'Messages', icon: 'chatbubbles' },
   { href: '/favorites', label: 'Favorites', icon: 'heart' },
   { href: '/leaderboard', label: 'Ranks', icon: 'trophy' },
+  { href: '/settings', label: 'Settings', icon: 'settings-sharp' },
 ]
 
 const NavDrawer = ({ visible, onClose }: Props) => {
@@ -139,10 +140,7 @@ const NavDrawer = ({ visible, onClose }: Props) => {
               accessibilityRole="button"
               accessibilityLabel="Open your profile"
             >
-              <View style={styles.identityNameRow}>
-                <Text style={styles.name} numberOfLines={1}>{name}</Text>
-                <Ionicons name="chevron-forward" size={16} color={colors.inkMid} />
-              </View>
+              <Text style={styles.name} numberOfLines={1}>{name}</Text>
               <Text style={styles.affiliation}>University of Virginia</Text>
             </TouchableOpacity>
           ) : (
@@ -241,7 +239,6 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     justifyContent: 'space-between',
   },
-  identityNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   name: { ...font.bold, fontSize: 22, color: colors.ink, marginTop: 18, letterSpacing: -0.4 },
   affiliation: { ...font.regular, fontSize: 14, color: colors.inkMid, marginTop: 3 },
   version: { ...font.regular, fontSize: 12, color: colors.inkSoft, marginBottom: 12 },
