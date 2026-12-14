@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import NotifyReturn from '../../components/NotifyReturn'
-import { formatReward } from '../../lib/reward'
-import { venmoChargeUrl } from '../../lib/venmo'
+import VenmoButton from '../../components/VenmoButton'
 import { reportError } from '../../lib/reports'
 import {
   Alert,
-  Linking,
   Platform,
   RefreshControl,
   ScrollView,
@@ -88,21 +86,35 @@ const ItemDetail = () => {
   const requests = report ? requestsForReport(report.id) : []
   const isOwner = !!userId && report?.ownerId === userId
 
-  // The handle lives in report_payouts, whose policy answers only the
-  // owner and the people they approved. An empty result is the normal
-  // case, and it is also what a stranger gets, so no check is needed here.
-  const [venmoHandle, setVenmoHandle] = useState<string | null>(null)
+  // Handles by person, not by report. The user_payouts policy only answers
+  // for somebody on the other side of a rewarded report from you, so asking
+  // for the wrong person simply returns nothing. Which ids are worth asking
+  // about depends on which side of this report you are on.
+  const [handles, setHandles] = useState<Record<string, string>>({})
+  const wanted = !report?.rewardCents || !userId
+    ? []
+    : isOwner
+      ? requests.filter((q) => q.status === 'approved').map((q) => q.requesterId)
+      : [report.ownerId]
+  const wantedKey = wanted.join(',')
+
   useEffect(() => {
     let active = true
-    if (!report?.rewardCents || !userId) { setVenmoHandle(null); return }
+    const ids = wantedKey ? wantedKey.split(',') : []
+    if (ids.length === 0) { setHandles({}); return }
     supabase
-      .from('report_payouts')
-      .select('venmo_handle')
-      .eq('report_id', report.id)
-      .maybeSingle()
-      .then(({ data }) => { if (active) setVenmoHandle(data?.venmo_handle ?? null) })
+      .from('user_payouts')
+      .select('user_id, venmo_handle')
+      .in('user_id', ids)
+      .then(({ data }) => {
+        if (!active) return
+        const next: Record<string, string> = {}
+        for (const row of data ?? []) next[row.user_id] = row.venmo_handle
+        setHandles(next)
+      })
     return () => { active = false }
-  }, [report?.id, report?.rewardCents, userId])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantedKey])
   const mine = requests.find((q) => q.requesterId === userId)
   // False for searches posted as "Everyone": joining is approved straight away.
   const needsApproval = report?.requiresApproval ?? true
@@ -468,25 +480,16 @@ const ItemDetail = () => {
                   {report.status === 'active' ? <NotifyReturn key={`${userId}:${mine.id}`} reportId={report.id} /> : null}
                 </View>
               ) : null}
-              {/* Only once the owner has approved this person. txn=charge
-                  asks; the owner still approves it inside Venmo, so a tap
-                  here moves nothing on its own. */}
-              {mine.status === 'approved' && venmoHandle && report.rewardCents ? (
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  style={styles.venmoButton}
-                  onPress={() => {
-                    tapLight()
-                    void Linking.openURL(
-                      venmoChargeUrl(venmoHandle, report.rewardCents!, report.title),
-                    )
-                  }}
-                >
-                  <Ionicons name="logo-venmo" size={18} color={colors.surface} />
-                  <Text style={styles.venmoButtonText}>
-                    Request {formatReward(report.rewardCents)} on Venmo
-                  </Text>
-                </TouchableOpacity>
+              {/* The nudge, not the main path. The owner normally sends the
+                  reward from their own side; this is for when they have not.
+                  A request still has to be approved inside Venmo. */}
+              {mine.status === 'approved' && report.rewardCents && handles[report.ownerId] ? (
+                <VenmoButton
+                  mode="request"
+                  handle={handles[report.ownerId]}
+                  cents={report.rewardCents}
+                  itemTitle={report.title}
+                />
               ) : null}
             </View>
           ) : null}
@@ -562,6 +565,17 @@ const ItemDetail = () => {
                       </TouchableOpacity>
                     </View>
                   ) : null}
+                  {/* The main path for a reward: the person who owes it
+                      sends it, to the person they approved, by name. */}
+                  {q.status === 'approved' && report.rewardCents && handles[q.requesterId] ? (
+                    <VenmoButton
+                      mode="pay"
+                      handle={handles[q.requesterId]}
+                      cents={report.rewardCents}
+                      itemTitle={report.title}
+                      payeeName={q.requesterName.split(' ')[0]}
+                    />
+                  ) : null}
                   {/* A declined or removed person can be let back in. The
                       unique constraint on (report_id, requester_id) means
                       they cannot ask twice, so without this the owner's
@@ -617,19 +631,6 @@ export default ItemDetail
 
 const styles = StyleSheet.create({
   participantActions: { flexDirection: 'row', gap: 10, marginTop: 18 },
-  // Venmo's own blue. The reward pill is navy and this is the one place
-  // the app points at somebody else's product, so it wears their colour.
-  venmoButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    marginTop: 10,
-    borderRadius: 9,
-    paddingVertical: 13,
-    backgroundColor: '#008CFF',
-  },
-  venmoButtonText: { ...font.semibold, color: colors.surface, fontSize: 15 },
   participantMessage: { flex: 1, marginTop: 0 },
   disabled: { opacity: 0.5 },
   error: { ...font.regular, color: colors.danger, marginTop: 12 },

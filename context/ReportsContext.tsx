@@ -70,7 +70,6 @@ type NewReportInput = {
   requiresApproval?: boolean
   /** Reward promised, in whole cents, 100 to 20000. Lost reports only. */
   rewardCents?: number | null
-  venmoHandle?: string | null
   /** Defaults to 'lost'. A 'found' report is born ready for pickup. */
   kind?: 'lost' | 'found'
   /** Where a found item is right now. Required by the database for 'found'. */
@@ -94,7 +93,7 @@ type ReportsContextType = {
   addReport: (input: NewReportInput) => Promise<void>
   editReport: (
     id: string,
-    changes: { title: string; description: string; rewardCents: number | null; venmoHandle: string | null },
+    changes: { title: string; description: string; rewardCents: number | null },
   ) => Promise<void>
   reopenReport: (id: string) => Promise<void>
   deleteReport: (id: string) => Promise<void>
@@ -279,19 +278,6 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
       }).select().single()
       if (error) throw error
 
-      // Its own table, so the handle is not in the row the whole feed
-      // reads. Written after the report because it keys off the new id.
-      // A failure here leaves a posted report with no Venmo button, which
-      // is why the message says so rather than pretending nothing happened.
-      if (input.venmoHandle) {
-        const { error: payoutError } = await supabase
-          .from('report_payouts')
-          .insert({ report_id: data.id, venmo_handle: input.venmoHandle })
-        if (payoutError) {
-          throw new Error('Your report posted, but the Venmo username did not save.')
-        }
-      }
-
       if (owner === currentUser.current) {
         setReports((previous) => [toReport(data), ...previous.filter((report) => report.id !== data.id)])
         // Reminds the owner a few hours before the search expires. Found
@@ -313,7 +299,7 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
    */
   const editReport = async (
     id: string,
-    changes: { title: string; description: string; rewardCents: number | null; venmoHandle: string | null },
+    changes: { title: string; description: string; rewardCents: number | null },
   ) => {
     const owner = currentUser.current
     if (!owner) throw new Error('Sign in to edit your report.')
@@ -331,19 +317,6 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
       .maybeSingle()
     if (error) throw error
     if (!data) throw new Error('That report is no longer yours to edit.')
-
-    // Dropping the reward deletes the handle in the database already, so
-    // only the cases where a handle should exist are handled here.
-    if (changes.rewardCents && changes.venmoHandle) {
-      const { error: payoutError } = await supabase
-        .from('report_payouts')
-        .upsert({ report_id: id, venmo_handle: changes.venmoHandle }, { onConflict: 'report_id' })
-      if (payoutError) throw new Error('Saved, but the Venmo username did not.')
-    } else if (changes.rewardCents && !changes.venmoHandle) {
-      const { error: payoutError } = await supabase
-        .from('report_payouts').delete().eq('report_id', id)
-      if (payoutError) throw new Error('Saved, but the Venmo username did not come off.')
-    }
 
     if (owner === currentUser.current) {
       setReports((previous) => previous.map((report) => report.id === id ? toReport(data) : report))

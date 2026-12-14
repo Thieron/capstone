@@ -12,9 +12,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import FormField from '../../components/FormField'
 import ScreenHeader from '../../components/ScreenHeader'
 import { useReports } from '../../context/ReportsContext'
-import { supabase } from '../../lib/supabase'
 import { parseReward, REWARD_MAX_LABEL } from '../../lib/reward'
-import { parseHandle } from '../../lib/venmo'
 import { tapLight, tapSuccess } from '../../lib/haptics'
 import { colors, layout } from '../../theme/colors'
 import { font } from '../../theme/type'
@@ -34,7 +32,6 @@ const EditReport = () => {
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [reward, setReward] = useState('')
-  const [venmo, setVenmo] = useState('')
   const [loaded, setLoaded] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -49,23 +46,8 @@ const EditReport = () => {
     setLoaded(true)
   }, [report, loaded])
 
-  // The handle lives in its own table, so it needs its own read.
-  useEffect(() => {
-    let active = true
-    if (!report?.rewardCents) return
-    supabase
-      .from('report_payouts')
-      .select('venmo_handle')
-      .eq('report_id', report.id)
-      .maybeSingle()
-      .then(({ data }) => { if (active && data?.venmo_handle) setVenmo(data.venmo_handle) })
-    return () => { active = false }
-  }, [report?.id, report?.rewardCents])
-
   const rewardParsed = parseReward(reward)
-  const handleParsed = parseHandle(venmo)
-  const invalid =
-    !title.trim() || !description.trim() || !!rewardParsed.error || !!handleParsed.error
+  const invalid = !title.trim() || !description.trim() || !!rewardParsed.error
 
   const save = async () => {
     if (invalid || saving) return
@@ -76,7 +58,6 @@ const EditReport = () => {
         title: title.trim(),
         description: description.trim(),
         rewardCents: rewardParsed.cents,
-        venmoHandle: rewardParsed.cents ? handleParsed.handle : null,
       })
       tapSuccess()
       goBack()
@@ -143,22 +124,8 @@ const EditReport = () => {
             placeholder="25"
             keyboardType="decimal-pad"
             error={rewardParsed.error ?? undefined}
-            hint={`Optional, up to ${REWARD_MAX_LABEL}. You can raise it any time, but you cannot lower it once you have approved someone.`}
+            hint={`Optional, up to ${REWARD_MAX_LABEL}. You can raise it any time, but you cannot lower it once you have approved someone. Your Venmo lives in your account.`}
           />
-
-          {rewardParsed.cents ? (
-            <FormField
-              label="VENMO"
-              value={venmo}
-              onChangeText={setVenmo}
-              editable={!saving}
-              placeholder="your-venmo-username"
-              autoCapitalize="none"
-              autoCorrect={false}
-              error={handleParsed.error ?? undefined}
-              hint="Only people you approve can see this. Clear it to take the button away."
-            />
-          ) : null}
 
           {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
 

@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { normaliseHandle, parseHandle, venmoChargeUrl } from './venmo.ts'
+import { normaliseHandle, parseHandle, venmoChargeUrl, venmoPayUrl } from './venmo.ts'
 
 test('accepts a plain handle', () => {
   assert.deepEqual(parseHandle('matthew-vu'), { handle: 'matthew-vu', error: null })
@@ -39,4 +39,12 @@ test('builds a charge link with dollars and a note', () => {
 
 test('cents that are not whole dollars survive the round trip', () => {
   assert.ok(venmoChargeUrl('abcde', 150, 'Keys').includes('amount=1.50'))
+})
+
+test('the pay link differs from the charge link only in direction', () => {
+  const pay = venmoPayUrl('matthew-vu', 2500, 'Beanie')
+  const charge = venmoChargeUrl('matthew-vu', 2500, 'Beanie')
+  assert.ok(pay.includes('txn=pay'))
+  assert.ok(charge.includes('txn=charge'))
+  assert.equal(pay.replace('txn=pay', 'txn=charge'), charge)
 })

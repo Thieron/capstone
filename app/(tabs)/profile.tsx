@@ -22,6 +22,8 @@ import { useNotifications } from '../../context/NotificationsContext'
 import { useToast } from '../../context/ToastContext'
 import { avatarUrlFrom, removeAvatar, uploadAvatar } from '../../lib/avatar'
 import Avatar from '../../components/Avatar'
+import { fetchPayoutHandle, savePayoutHandle } from '../../lib/payoutHandle'
+import { parseHandle } from '../../lib/venmo'
 import { endDeadSession, isSessionGone, SESSION_GONE_MESSAGE } from '../../lib/authError'
 import { tapSuccess, tapWarning } from '../../lib/haptics'
 import { scoreFrom, XP_PER_LEVEL } from '../../lib/xp'
@@ -224,6 +226,43 @@ const Profile = () => {
       await reportSaveError(error, 'Could not save your name')
     } finally {
       setSavingName(false)
+    }
+  }
+
+  // The Venmo username, for rewards. Kept on the account rather than on a
+  // report, because both sides of a reward need one: the owner pays, or the
+  // searcher asks. Only somebody on the other side of a rewarded report
+  // from you can read it, which the user_payouts policy enforces.
+  const [venmo, setVenmo] = useState('')
+  const [savedVenmo, setSavedVenmo] = useState('')
+  const [savingVenmo, setSavingVenmo] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    if (!userId || isGuest) return
+    void fetchPayoutHandle(userId).then((handle) => {
+      if (!active) return
+      setVenmo(handle ?? '')
+      setSavedVenmo(handle ?? '')
+    })
+    return () => { active = false }
+  }, [userId, isGuest])
+
+  const venmoParsed = parseHandle(venmo)
+  const venmoDirty = venmoParsed.handle !== (savedVenmo || null) && !venmoParsed.error
+
+  const saveVenmo = async () => {
+    if (!userId || savingVenmo || venmoParsed.error) return
+    setSavingVenmo(true)
+    try {
+      await savePayoutHandle(userId, venmoParsed.handle)
+      setVenmo(venmoParsed.handle ?? '')
+      setSavedVenmo(venmoParsed.handle ?? '')
+      showToast(venmoParsed.handle ? 'Venmo saved' : 'Venmo removed')
+    } catch (error) {
+      await reportSaveError(error, 'Could not save your Venmo')
+    } finally {
+      setSavingVenmo(false)
     }
   }
 
@@ -514,6 +553,46 @@ const Profile = () => {
 
             <View style={styles.divider} />
 
+            <View style={[styles.settingRow, styles.settingRowTight]}>
+              <View style={styles.settingIcon}>
+                <Ionicons name="logo-venmo" size={17} color={colors.marker} />
+              </View>
+              <View style={styles.settingBody}>
+                <Text style={styles.settingLabel}>Venmo</Text>
+                <Text style={styles.settingHint}>
+                  {isGuest
+                    ? 'Log in to set a Venmo username.'
+                    : 'For rewards. Only someone you are searching with on a report that has a reward can see it.'}
+                </Text>
+              </View>
+            </View>
+            <View style={styles.venmoRow}>
+              <TextInput
+                style={[styles.input, styles.venmoInput, !!venmoParsed.error && styles.inputInvalid]}
+                value={venmo}
+                onChangeText={setVenmo}
+                editable={!isGuest && !savingVenmo}
+                placeholder="your-venmo-username"
+                placeholderTextColor={colors.inkSoft}
+                autoCapitalize="none"
+                autoCorrect={false}
+                accessibilityLabel="Your Venmo username"
+              />
+              <TouchableOpacity
+                style={[styles.save, (!venmoDirty || savingVenmo) && styles.disabled]}
+                onPress={() => void saveVenmo()}
+                disabled={!venmoDirty || savingVenmo || isGuest}
+                accessibilityRole="button"
+              >
+                <Text style={styles.saveText}>{savingVenmo ? 'Saving…' : 'Save'}</Text>
+              </TouchableOpacity>
+            </View>
+            {venmoParsed.error ? (
+              <Text style={styles.venmoError} accessibilityRole="alert">{venmoParsed.error}</Text>
+            ) : null}
+
+            <View style={styles.divider} />
+
             <View style={styles.settingRow}>
               <View style={styles.settingIcon}>
                 <Ionicons name="location-outline" size={17} color={colors.marker} />
@@ -640,6 +719,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   saveText: { ...font.semibold, color: colors.surface, fontSize: 14 },
+  // The shared input above is styled for the navy header. This row sits in
+  // the settings card on the light surface, so it borrows the shape and
+  // replaces the colours rather than inventing a second input.
+  venmoRow: { flexDirection: 'row', gap: 10, marginTop: 12 },
+  venmoInput: {
+    color: colors.ink,
+    backgroundColor: colors.background,
+    borderColor: colors.border,
+  },
+  inputInvalid: { borderColor: colors.alert, borderWidth: 1.5 },
+  venmoError: { ...font.medium, fontSize: 12, color: colors.alert, marginTop: 7 },
   scroll: {
     alignItems: 'center',
     paddingTop: 18,

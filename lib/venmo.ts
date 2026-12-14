@@ -43,3 +43,16 @@ export function venmoChargeUrl(handle: string, cents: number, itemTitle: string)
     `?txn=charge&amount=${amount}&note=${encodeURIComponent(note)}`
   )
 }
+
+/**
+ * A pre-filled payment. The owner sending the reward they promised, which
+ * is the way round this normally goes: the person who owes initiates.
+ */
+export function venmoPayUrl(handle: string, cents: number, itemTitle: string): string {
+  const amount = (cents / 100).toFixed(2)
+  const note = `PinIt reward for ${itemTitle}`.slice(0, 200)
+  return (
+    `https://venmo.com/${encodeURIComponent(handle)}` +
+    `?txn=pay&amount=${amount}&note=${encodeURIComponent(note)}`
+  )
+}
