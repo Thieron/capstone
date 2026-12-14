@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import NotifyReturn from '../../components/NotifyReturn'
+import VenmoButton from '../../components/VenmoButton'
 import { reportError } from '../../lib/reports'
 import {
   Alert,
@@ -31,6 +32,7 @@ import { trustForUser } from '../../lib/trust'
 import { tapLight, tapSuccess } from '../../lib/haptics'
 import ScreenHeader, { HeaderButton, useHeaderScroll } from '../../components/ScreenHeader'
 import Avatar from '../../components/Avatar'
+import RewardBadge from '../../components/RewardBadge'
 import { colors, layout, shadow } from '../../theme/colors'
 import { font } from '../../theme/type'
 import { STATE_COLOR, STATE_TINT, labelOf, stateOf, timeLeft } from '../../lib/reportState'
@@ -83,6 +85,36 @@ const ItemDetail = () => {
   const report = getReport(id)
   const requests = report ? requestsForReport(report.id) : []
   const isOwner = !!userId && report?.ownerId === userId
+
+  // Handles by person, not by report. The user_payouts policy only answers
+  // for somebody on the other side of a rewarded report from you, so asking
+  // for the wrong person simply returns nothing. Which ids are worth asking
+  // about depends on which side of this report you are on.
+  const [handles, setHandles] = useState<Record<string, string>>({})
+  const wanted = !report?.rewardCents || !userId
+    ? []
+    : isOwner
+      ? requests.filter((q) => q.status === 'approved').map((q) => q.requesterId)
+      : [report.ownerId]
+  const wantedKey = wanted.join(',')
+
+  useEffect(() => {
+    let active = true
+    const ids = wantedKey ? wantedKey.split(',') : []
+    if (ids.length === 0) { setHandles({}); return }
+    supabase
+      .from('user_payouts')
+      .select('user_id, venmo_handle')
+      .in('user_id', ids)
+      .then(({ data }) => {
+        if (!active) return
+        const next: Record<string, string> = {}
+        for (const row of data ?? []) next[row.user_id] = row.venmo_handle
+        setHandles(next)
+      })
+    return () => { active = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantedKey])
   const mine = requests.find((q) => q.requesterId === userId)
   // False for searches posted as "Everyone": joining is approved straight away.
   const needsApproval = report?.requiresApproval ?? true
@@ -251,6 +283,17 @@ const ItemDetail = () => {
         title={found ? 'Found item' : 'Lost item'}
         scrolled={scrolled}
         onBack={goBack}
+        actions={
+          // Owner only, and not once it is recovered: the database refuses
+          // that edit, so offering the button would be a dead end.
+          isOwner && report?.status !== 'resolved' ? (
+            <HeaderButton
+              icon="create-outline"
+              label="Edit this report"
+              onPress={() => router.push(`/edit/${report!.id}`)}
+            />
+          ) : undefined
+        }
       />
 
       <ScrollView
@@ -301,6 +344,19 @@ const ItemDetail = () => {
           </View>
 
           <Text style={styles.title}>{report.title}</Text>
+
+          {/* The disclaimer rides with the badge rather than living in a
+              footer. Someone deciding whether to go looking for this should
+              read what the reward is and what it is not in the same glance. */}
+          {report.rewardCents ? (
+            <View style={styles.rewardBlock}>
+              <RewardBadge cents={report.rewardCents} size="large" />
+              <Text style={styles.rewardNote}>
+                Offered by the person who posted this. PinIt shows the amount
+                and does not handle the payment.
+              </Text>
+            </View>
+          ) : null}
 
           <View style={styles.factRow}>
             <Ionicons name="time-outline" size={15} color={colors.inkSoft} />
@@ -424,6 +480,17 @@ const ItemDetail = () => {
                   {report.status === 'active' ? <NotifyReturn key={`${userId}:${mine.id}`} reportId={report.id} /> : null}
                 </View>
               ) : null}
+              {/* The nudge, not the main path. The owner normally sends the
+                  reward from their own side; this is for when they have not.
+                  A request still has to be approved inside Venmo. */}
+              {mine.status === 'approved' && report.rewardCents && handles[report.ownerId] ? (
+                <VenmoButton
+                  mode="request"
+                  handle={handles[report.ownerId]}
+                  cents={report.rewardCents}
+                  itemTitle={report.title}
+                />
+              ) : null}
             </View>
           ) : null}
 
@@ -497,6 +564,17 @@ const ItemDetail = () => {
                         <Text style={styles.declineText}>Decline</Text>
                       </TouchableOpacity>
                     </View>
+                  ) : null}
+                  {/* The main path for a reward: the person who owes it
+                      sends it, to the person they approved, by name. */}
+                  {q.status === 'approved' && report.rewardCents && handles[q.requesterId] ? (
+                    <VenmoButton
+                      mode="pay"
+                      handle={handles[q.requesterId]}
+                      cents={report.rewardCents}
+                      itemTitle={report.title}
+                      payeeName={q.requesterName.split(' ')[0]}
+                    />
                   ) : null}
                   {/* A declined or removed person can be let back in. The
                       unique constraint on (report_id, requester_id) means
@@ -589,6 +667,8 @@ const styles = StyleSheet.create({
   },
   heroEmptyText: { ...font.medium, color: colors.inkSoft, fontSize: 13 },
   title: { ...font.bold, fontSize: 26, color: colors.ink, marginTop: 14, letterSpacing: -0.6 },
+  rewardBlock: { gap: 7, marginTop: 12 },
+  rewardNote: { ...font.regular, fontSize: 12, lineHeight: 17, color: colors.inkSoft },
   heroWrap: { position: 'relative' },
   heart: {
     position: 'absolute',

@@ -7,6 +7,7 @@ import { useToast } from '../context/ToastContext'
 import { shareReport } from '../lib/share'
 import { STATE_COLOR, STATE_LABEL, STATE_TINT, labelOf, stateOf, timeLeft } from '../lib/reportState'
 import { tapLight, tapSuccess } from '../lib/haptics'
+import RewardBadge from './RewardBadge'
 import { colors, layout, shadow } from '../theme/colors'
 import { font } from '../theme/type'
 
@@ -79,6 +80,7 @@ const ReportTile = ({ report }: Props) => {
         <Text style={[styles.title, dimmed && styles.titleDimmed]} numberOfLines={2}>
           {report.title}
         </Text>
+        <RewardBadge cents={report.rewardCents} />
         {place ? (
           <View style={styles.placeRow}>
             <Ionicons name="location-outline" size={12} color={colors.inkSoft} />

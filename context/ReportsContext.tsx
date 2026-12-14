@@ -28,6 +28,8 @@ export type Report = {
   expiresAt: Date
   /** Set once the owner has used their single 24 hour extension. */
   extendedAt: Date | null
+  /** Reward the poster promised, in cents. Null when none is offered. */
+  rewardCents: number | null
   status: 'active' | 'ready_for_pickup' | 'resolved'
   /** Meters around the pin that get notified (search_radius_m). */
   searchRadius: number
@@ -66,6 +68,8 @@ type NewReportInput = {
   searchRadius?: number
   /** True for "Request to Join": the owner approves each helper. */
   requiresApproval?: boolean
+  /** Reward promised, in whole cents, 100 to 20000. Lost reports only. */
+  rewardCents?: number | null
   /** Defaults to 'lost'. A 'found' report is born ready for pickup. */
   kind?: 'lost' | 'found'
   /** Where a found item is right now. Required by the database for 'found'. */
@@ -87,6 +91,10 @@ type ReportsContextType = {
   leaderboard: LeaderboardRow[]
   requests: JoinRequest[]
   addReport: (input: NewReportInput) => Promise<void>
+  editReport: (
+    id: string,
+    changes: { title: string; description: string; rewardCents: number | null },
+  ) => Promise<void>
   reopenReport: (id: string) => Promise<void>
   deleteReport: (id: string) => Promise<void>
   resolveReport: (id: string) => Promise<void>
@@ -258,6 +266,9 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
         // False lets join requests through without the owner approving them.
         // Defaults to true, the original behavior. Added with Claude on 2026-11-20.
         requires_approval: input.requiresApproval ?? true,
+        // Displayed only. The app never holds or moves the money, and a
+        // database trigger refuses a reward on a found report. #22.
+        reward_cents: input.rewardCents ?? null,
         // A found report is born ready for pickup. status, dropped_off_by and
         // dropped_off_at are set by a database trigger rather than sent from
         // here, so a client cannot post straight into 'resolved' or credit a
@@ -266,6 +277,7 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
         return_location: input.returnLocation?.trim() || null,
       }).select().single()
       if (error) throw error
+
       if (owner === currentUser.current) {
         setReports((previous) => [toReport(data), ...previous.filter((report) => report.id !== data.id)])
         // Reminds the owner a few hours before the search expires. Found
@@ -277,6 +289,38 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       if (imagePath) await supabase.storage.from('report-photos').remove([imagePath]).catch(() => { })
       throw error
+    }
+  }
+
+  /**
+   * Owner edits to a posted report. Only the three columns the database
+   * grants, so a bug here cannot quietly rewrite status or the expiry.
+   * The Venmo handle is a separate table and so a separate write.
+   */
+  const editReport = async (
+    id: string,
+    changes: { title: string; description: string; rewardCents: number | null },
+  ) => {
+    const owner = currentUser.current
+    if (!owner) throw new Error('Sign in to edit your report.')
+
+    const { data, error } = await supabase
+      .from('lost_reports')
+      .update({
+        title: changes.title,
+        description: changes.description,
+        reward_cents: changes.rewardCents,
+      })
+      .eq('id', id)
+      .eq('owner_id', owner)
+      .select()
+      .maybeSingle()
+    if (error) throw error
+    if (!data) throw new Error('That report is no longer yours to edit.')
+
+    if (owner === currentUser.current) {
+      setReports((previous) => previous.map((report) => report.id === id ? toReport(data) : report))
+      await refreshReports()
     }
   }
 
@@ -484,6 +528,7 @@ export function ReportsProvider({ children }: { children: ReactNode }) {
         leaderboard,
         requests: namedRequests,
         addReport,
+        editReport,
         reopenReport,
         deleteReport,
         resolveReport,

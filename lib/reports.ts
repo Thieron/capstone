@@ -30,6 +30,8 @@ export type ReportRow = {
   // 'lost' is someone missing an item, 'found' is someone holding one.
   // Added with Claude on 2026-11-27.
   kind?: 'lost' | 'found' | null
+  // An optional reward the poster promises, in cents. Added 2026-12-14.
+  reward_cents?: number | null
 }
 
 export function toReport(row: ReportRow) {
@@ -54,6 +56,8 @@ export function toReport(row: ReportRow) {
     expiresAt: new Date(row.expires_at),
     // When the owner used their one extension, or null if they have not.
     extendedAt: row.extended_at ? new Date(row.extended_at) : null,
+    // Cents, so there is no float money anywhere. Null means none offered.
+    rewardCents: row.reward_cents ?? null,
     status: row.status,
     // The radius the report was saved with. Older reports keep theirs, even
     // above today's 200 m limit; 150 m covers rows without the column.

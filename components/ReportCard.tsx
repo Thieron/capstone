@@ -8,6 +8,7 @@ import {
   stateOf,
   timeLeft,
 } from '../lib/reportState'
+import RewardBadge from './RewardBadge'
 import { colors, layout, shadow } from '../theme/colors'
 import { font } from '../theme/type'
 
@@ -58,6 +59,7 @@ export default function ReportCard({ report, showStatus, footer }: Props) {
             </View>
 
             <Text style={styles.author} numberOfLines={1}>Posted by {report.ownerName}</Text>
+            <RewardBadge cents={report.rewardCents} style={styles.reward} />
 
             {report.status === 'ready_for_pickup' ? <Text style={styles.author}>{report.returnLocation}</Text> : null}
             <Text style={styles.text} numberOfLines={2}>
@@ -166,6 +168,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
     lineHeight: 20,
   },
+  reward: { marginTop: 6, marginBottom: 2 },
   author: {
     fontSize: 12,
     color: colors.muted,
