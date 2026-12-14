@@ -9,11 +9,11 @@ import { SafeAreaProvider } from 'react-native-safe-area-context'
 import * as SplashScreen from 'expo-splash-screen'
 import {
   useFonts,
-  Poppins_400Regular,
-  Poppins_500Medium,
-  Poppins_600SemiBold,
-  Poppins_700Bold,
-} from '@expo-google-fonts/poppins'
+  IBMPlexSans_400Regular,
+  IBMPlexSans_500Medium,
+  IBMPlexSans_600SemiBold,
+  IBMPlexSans_700Bold,
+} from '@expo-google-fonts/ibm-plex-sans'
 import { ReportsProvider } from '../context/ReportsContext'
 import { FavoritesProvider } from '../context/FavoritesContext'
 import { NotificationsProvider } from '../context/NotificationsContext'
@@ -39,10 +39,10 @@ function Frame({ children }: { children: ReactNode }) {
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
-    Poppins_400Regular,
-    Poppins_500Medium,
-    Poppins_600SemiBold,
-    Poppins_700Bold,
+    IBMPlexSans_400Regular,
+    IBMPlexSans_500Medium,
+    IBMPlexSans_600SemiBold,
+    IBMPlexSans_700Bold,
   })
 
   useEffect(() => {
@@ -86,7 +86,7 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: '#0E1324',
+    backgroundColor: colors.ink,
     alignItems: 'center',
   },
   device: {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ComponentRef } from 'react'
 import {
+  Animated,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -16,6 +17,7 @@ import { useReports } from '../../context/ReportsContext'
 import type { Report } from '../../context/ReportsContext'
 import { useNotifications } from '../../context/NotificationsContext'
 import ReportTile from '../../components/ReportTile'
+import AnimatedTile from '../../components/AnimatedTile'
 import Hotspots from '../../components/Hotspots'
 import { SkeletonGrid } from '../../components/Skeleton'
 import NavDrawer from '../../components/NavDrawer'
@@ -139,6 +141,38 @@ const Feed = () => {
       { key: 'found', title: 'Turned in \u2014 is one of these yours?', items: visible.filter((r) => r.kind === 'found') },
     ].filter((group) => group.items.length > 0)
     : [{ key: 'one', title: null, items: visible }]
+
+  // The underline is measured rather than guessed, because the labels are
+  // words of different lengths and the row scrolls.
+  const [tabLayouts, setTabLayouts] = useState<Record<string, { x: number; width: number }>>({})
+  const underlineX = useRef(new Animated.Value(0)).current
+  const underlineW = useRef(new Animated.Value(0)).current
+  const underlineReady = useRef(false)
+
+  useEffect(() => {
+    const at = tabLayouts[filter]
+    if (!at) return
+    // The first measurement jumps into place; every later change slides.
+    if (!underlineReady.current) {
+      underlineReady.current = true
+      underlineX.setValue(at.x)
+      underlineW.setValue(at.width)
+      return
+    }
+    Animated.parallel([
+      // Layout properties cannot run on the native driver, but this is two
+      // numbers on one small view, which the UI thread handles fine.
+      Animated.timing(underlineX, { toValue: at.x, duration: 180, useNativeDriver: false }),
+      Animated.timing(underlineW, { toValue: at.width, duration: 180, useNativeDriver: false }),
+    ]).start()
+  }, [filter, tabLayouts, underlineX, underlineW])
+
+  // The entrance stagger runs across both groups rather than restarting at
+  // the second heading, so the whole screen lands as one wave.
+  const groupOffset = (key: string) => {
+    const at = sections.findIndex((group) => group.key === key)
+    return sections.slice(0, Math.max(at, 0)).reduce((n, group) => n + group.items.length, 0)
+  }
 
   const topSpot = buildHotspots(reports, 1)[0]
   const { unreadCount } = useNotifications()
@@ -304,7 +338,14 @@ const Feed = () => {
                 return (
                   <TouchableOpacity
                     key={option.key}
-                    style={[styles.tab, active && styles.tabActive]}
+                    style={styles.tab}
+                    onLayout={(e) => {
+                      const { x, width } = e.nativeEvent.layout
+                      setTabLayouts((prev) =>
+                        prev[option.key]?.width === width && prev[option.key]?.x === x
+                          ? prev
+                          : { ...prev, [option.key]: { x, width } })
+                    }}
                     onPress={() => { tapLight(); setFilter(option.key) }}
                     accessibilityRole="button"
                     accessibilityState={{ selected: active }}
@@ -315,6 +356,15 @@ const Feed = () => {
                   </TouchableOpacity>
                 )
               })}
+              {/* One bar that travels, rather than four borders that blink
+                  on and off. It only renders once a tab has been measured,
+                  so it never starts life at zero width on the left edge. */}
+              {tabLayouts[filter] ? (
+                <Animated.View
+                  style={[styles.tabUnderline, { left: underlineX, width: underlineW }]}
+                  pointerEvents="none"
+                />
+              ) : null}
             </ScrollView>
           ) : null}
 
@@ -348,15 +398,15 @@ const Feed = () => {
                   <Text style={styles.groupHeading}>{group.title}</Text>
                 ) : null}
                 <View style={styles.grid}>
-                  {group.items.map((report) => (
-                    <TouchableOpacity
+                  {group.items.map((report, i) => (
+                    <AnimatedTile
                       key={report.id}
+                      index={groupOffset(group.key) + i}
                       style={styles.gridItem}
-                      activeOpacity={0.8}
                       onPress={() => router.push(`/item/${report.id}`)}
                     >
                       <ReportTile report={report} />
-                    </TouchableOpacity>
+                    </AnimatedTile>
                   ))}
                 </View>
               </View>
@@ -425,8 +475,14 @@ const styles = StyleSheet.create({
   },
   column: { width: '100%', maxWidth: layout.maxWidth },
   tabs: { gap: 20, paddingRight: 8, marginBottom: 14 },
-  tab: { paddingBottom: 6, borderBottomWidth: 2, borderBottomColor: 'transparent' },
-  tabActive: { borderBottomColor: colors.marker },
+  tab: { paddingBottom: 8 },
+  tabUnderline: {
+    position: 'absolute',
+    bottom: 0,
+    height: 2,
+    borderRadius: 2,
+    backgroundColor: colors.marker,
+  },
   tabText: { ...font.semibold, fontSize: 14, color: colors.inkSoft },
   tabTextActive: { color: colors.ink },
   // Two columns with the gap coming from space-between, so an odd last tile

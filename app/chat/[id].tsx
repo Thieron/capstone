@@ -254,7 +254,7 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background }, flex: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, backgroundColor: colors.ink },
   back: { paddingVertical: 10 },
-  name: { ...font.semibold, color: colors.surface, fontSize: 16 }, subtitle: { ...font.regular, color: '#CBD1DF', fontSize: 12, marginTop: 3 },
+  name: { ...font.semibold, color: colors.surface, fontSize: 16 }, subtitle: { ...font.regular, color: colors.headerMuted, fontSize: 12, marginTop: 3 },
   notice: { ...font.regular, fontSize: 12, color: colors.inkSoft, textAlign: 'center', padding: 6 },
   history: { padding: 16, paddingBottom: 24 }, empty: { ...font.regular, color: colors.inkSoft, textAlign: 'center', marginTop: 32 },
   date: { ...font.regular, fontSize: 11, color: colors.inkSoft, textAlign: 'center', marginVertical: 14 },

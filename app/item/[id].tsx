@@ -666,7 +666,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   retryText: { ...font.semibold, fontSize: 14, color: colors.surface },
-  back: { ...font.medium, fontSize: 14, color: '#9AA3BA' },
+  back: { ...font.medium, fontSize: 14, color: colors.headerMuted },
   hero: {
     width: '100%',
     height: 220,

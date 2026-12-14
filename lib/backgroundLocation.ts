@@ -137,7 +137,7 @@ export async function startBackgroundLocationIfAllowed() {
         foregroundService: {
           notificationTitle: 'PinIt is watching for lost items',
           notificationBody: "You'll get an alert when you walk near a search zone.",
-          notificationColor: '#E57200',
+          notificationColor: '#5B5BD6',
         },
       })
     }

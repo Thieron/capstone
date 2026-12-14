@@ -74,12 +74,17 @@ export type CampusMapProps = {
 // Native module and these values are handed to Leaflet and to Google Maps,
 // neither of which takes a style object, so the two have to be kept in step
 // by hand. Same reason the map style below is literal JSON.
+// Leaflet and the native map both want plain colour strings rather than
+// style objects, so these mirror the theme instead of importing it as
+// styles. They are the same values as colors.ink / colors.marker and have
+// to be changed with them: this file is the one place a stale palette can
+// hide, because nothing here looks like a stylesheet.
 export const MAP_COLORS = {
-    ink: '#232D4B',
-    marker: '#E57200',
+    ink: '#12141A',
+    marker: '#5B5BD6',
     white: '#FFFFFF',
-    zoneFill: 'rgba(229, 114, 0, 0.10)',
-    zoneStroke: 'rgba(229, 114, 0, 0.55)',
+    zoneFill: 'rgba(91, 91, 214, 0.10)',
+    zoneStroke: 'rgba(91, 91, 214, 0.55)',
 };
 
 // Tiles for the web build. Still OpenStreetMap, because every hosted grey
@@ -94,14 +99,14 @@ export const TILE_ATTRIBUTION = '&copy; OpenStreetMap contributors';
 // business pins competing with ours. Apple Maps on iOS ignores custom styles
 // entirely, so an iOS build still shows a standard map.
 export const MUTED_MAP_STYLE = [
-    { elementType: 'geometry', stylers: [{ color: '#F3F1ED' }] },
-    { elementType: 'labels.text.fill', stylers: [{ color: '#858DA3' }] },
+    { elementType: 'geometry', stylers: [{ color: '#F1F2F5' }] },
+    { elementType: 'labels.text.fill', stylers: [{ color: '#8A90A0' }] },
     { elementType: 'labels.text.stroke', stylers: [{ color: '#FFFFFF' }] },
     { featureType: 'poi', stylers: [{ visibility: 'off' }] },
     { featureType: 'transit', stylers: [{ visibility: 'off' }] },
     { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#FFFFFF' }] },
-    { featureType: 'road', elementType: 'labels.text.fill', stylers: [{ color: '#858DA3' }] },
-    { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#EDE8E0' }] },
-    { featureType: 'landscape.man_made', elementType: 'geometry', stylers: [{ color: '#EAE6DF' }] },
-    { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#DCE4EA' }] },
+    { featureType: 'road', elementType: 'labels.text.fill', stylers: [{ color: '#8A90A0' }] },
+    { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#E6E8EC' }] },
+    { featureType: 'landscape.man_made', elementType: 'geometry', stylers: [{ color: '#E9EBEF' }] },
+    { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#DDE1EA' }] },
 ];

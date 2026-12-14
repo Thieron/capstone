@@ -14,7 +14,7 @@
       "package": "com.pinit.app",
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
-        "backgroundColor": "#F5F1EA",
+        "backgroundColor": "#F4F5F7",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -38,7 +38,7 @@
           "image": "./assets/splash-icon.png",
           "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#F5F1EA"
+          "backgroundColor": "#F4F5F7"
         }
       ],
       "expo-font",
@@ -46,7 +46,7 @@
         "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",
-          "color": "#E57200"
+          "color": "#5B5BD6"
         }
       ],
       [
