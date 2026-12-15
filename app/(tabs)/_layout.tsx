@@ -1,33 +1,53 @@
 import { Ionicons } from '@expo/vector-icons'
 import { Tabs } from 'expo-router/js-tabs'
 import { colors } from '../../theme/colors'
+import { font } from '../../theme/type'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 // Bottom tab shell for the five main PinIt screens.
 // Ranks is no longer a tab; it slides over from the XP card on Profile.
 // Icon names come from icons.expo.fyi
-// Labels are hidden because five of them crowd a phone width. The drawer
-// behind the hamburger carries the same destinations with names.
+// Labels are shown. They were hidden on the grounds that five crowd a
+// phone width, but the drawer is behind a hamburger and a bare folder
+// icon is not something a first-time user can read. They fit at 11px.
 // SDK 58 widened tabBarIcon's color to include null and number, which the icon
 // components reject. The tab bar always passes the hex we set above, so the
 // fallback plus cast is safe.
 export default function TabsLayout() {
+  // The default bar is 49px, which is the height for icons alone: turning
+  // labels on inside it just clips them. Height has to include the home
+  // indicator rather than replace it, or the bar sits under the gesture
+  // bar on a notched phone.
+  const insets = useSafeAreaInsets()
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: colors.blue,
         tabBarInactiveTintColor: colors.faint,
-        tabBarShowLabel: false,
-        // Without labels the icon keeps sitting in the space reserved for one,
-        // so nudge it down into the middle of the bar.
-        tabBarIconStyle: { marginTop: 7 },
+        // Labels on. Five bare icons asks someone to guess that a folder
+        // means "my reports" and a grid means "the feed", and the only
+        // people who can guess are the ones who already know. A naked icon
+        // bar looks cleaner in a screenshot and costs a first-time user
+        // real time.
+        tabBarShowLabel: true,
+        // The icon box otherwise takes the whole row and the label's own
+        // wrapper collapses to a few pixels with overflow hidden, which is
+        // why turning labels on alone just clipped them.
+        tabBarIconStyle: { height: 24, marginTop: 1 },
         tabBarStyle: {
           backgroundColor: colors.surface,
           borderTopColor: colors.border,
+          height: 64 + insets.bottom,
+          paddingBottom: insets.bottom + 8,
+          paddingTop: 8,
         },
         tabBarLabelStyle: {
+          // fontWeight alone does nothing here: React Native picks a face
+          // by family name, not by weight, which is why the rest of the
+          // app goes through these helpers too.
+          ...font.semibold,
           fontSize: 11,
-          fontWeight: '600',
         },
       }}
     >
@@ -64,7 +84,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="mine"
         options={{
-          title: 'My Reports',
+          title: 'My reports',
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="folder-open" color={(color ?? colors.faint) as string} size={size} />
           ),
