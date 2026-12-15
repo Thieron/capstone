@@ -1,6 +1,7 @@
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import Photo from './Photo'
+import PopOnChange from './PopOnChange'
 import type { Report } from '../context/ReportsContext'
 import { useFavorites } from '../context/FavoritesContext'
 import { useToast } from '../context/ToastContext'
@@ -38,10 +39,13 @@ const ReportTile = ({ report }: Props) => {
       {report.imageUri ? (
         <Photo uri={report.imageUri} style={styles.photo} dimmed={dimmed} />
       ) : (
-        // A photoless report would leave a hole in the grid, so the title's
-        // initial stands in for one.
+        // A photoless report would leave a hole in the grid. This used to
+        // be the title's initial set at 40px, which filled the hole but
+        // shouted a letter that means nothing, and four of them in a grid
+        // was the loudest thing on the screen. A flat tint reads as an
+        // empty slot, and a small icon says why it is empty.
         <View style={[styles.photo, styles.photoEmpty]}>
-          <Text style={styles.photoLetter}>{report.title.charAt(0).toUpperCase()}</Text>
+          <Ionicons name="image-outline" size={22} color={colors.inkSoft} style={styles.photoIcon} />
         </View>
       )}
 
@@ -59,11 +63,13 @@ const ReportTile = ({ report }: Props) => {
       >
         {/* Filled red once saved and it stays that way: the list is read off
             the device on launch, so it survives a refresh and a restart. */}
-        <Ionicons
-          name={saved ? 'heart' : 'heart-outline'}
-          size={18}
-          color={saved ? colors.alert : colors.ink}
-        />
+        <PopOnChange active={saved}>
+          <Ionicons
+            name={saved ? 'heart' : 'heart-outline'}
+            size={18}
+            color={saved ? colors.alert : colors.ink}
+          />
+        </PopOnChange>
       </TouchableOpacity>
 
       <TouchableOpacity
@@ -115,11 +121,15 @@ const styles = StyleSheet.create({
   photo: { width: '100%', aspectRatio: 1, backgroundColor: colors.background },
   dimmed: { opacity: 0.55 },
   photoEmpty: {
-    backgroundColor: colors.surface,
+    // The ground colour rather than the card's own white, so the slot
+    // reads as empty instead of as a blank patch of card.
+    backgroundColor: colors.background,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  photoLetter: { ...font.bold, fontSize: 40, color: colors.border },
+  // Decorative. The status strip underneath carries the actual meaning,
+  // so this can sit quietly below text contrast.
+  photoIcon: { opacity: 0.4 },
   // Translucent white rather than solid, so a photo still shows through and
   // the button does not read as a sticker on top of the picture.
   share: {

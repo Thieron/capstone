@@ -302,6 +302,7 @@ const MapScreen = () => {
                 refreshing={refreshing}
                 onRefresh={onRefresh}
                 tintColor={colors.marker}
+            colors={[colors.marker]}
               />
             }
           >

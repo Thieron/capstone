@@ -33,6 +33,7 @@ import { tapLight, tapSuccess } from '../../lib/haptics'
 import ScreenHeader, { HeaderButton, useHeaderScroll } from '../../components/ScreenHeader'
 import Avatar from '../../components/Avatar'
 import RewardBadge from '../../components/RewardBadge'
+import PopOnChange from '../../components/PopOnChange'
 import { colors, layout, shadow } from '../../theme/colors'
 import { font } from '../../theme/type'
 import { STATE_COLOR, STATE_TINT, labelOf, stateOf, timeLeft } from '../../lib/reportState'
@@ -304,6 +305,7 @@ const ItemDetail = () => {
             refreshing={refreshing}
             onRefresh={() => void onPullRefresh()}
             tintColor={colors.marker}
+            colors={[colors.marker]}
           />
         }
       >
@@ -327,11 +329,13 @@ const ItemDetail = () => {
               accessibilityState={{ selected: isFavorite(report.id) }}
               accessibilityLabel={isFavorite(report.id) ? 'Remove from favorites' : 'Save to favorites'}
             >
-              <Ionicons
-                name={isFavorite(report.id) ? 'heart' : 'heart-outline'}
-                size={20}
-                color={isFavorite(report.id) ? colors.alert : colors.ink}
-              />
+              <PopOnChange active={isFavorite(report.id)}>
+                <Ionicons
+                  name={isFavorite(report.id) ? 'heart' : 'heart-outline'}
+                  size={20}
+                  color={isFavorite(report.id) ? colors.alert : colors.ink}
+                />
+              </PopOnChange>
             </TouchableOpacity>
 
             {/* Status rides on the photo the way the kit does it, so it is read
