@@ -36,6 +36,9 @@ const ReportTile = ({ report }: Props) => {
 
   return (
     <View style={styles.tile}>
+      {/* The photo and the reward share one box, so the badge can sit on
+          the photo's corner and stay clear of the title. */}
+      <View>
       {report.imageUri ? (
         <Photo uri={report.imageUri} style={styles.photo} dimmed={dimmed} />
       ) : (
@@ -48,6 +51,8 @@ const ReportTile = ({ report }: Props) => {
           <Ionicons name="image-outline" size={22} color={colors.inkSoft} style={styles.photoIcon} />
         </View>
       )}
+        <RewardBadge cents={report.rewardCents} style={styles.reward} />
+      </View>
 
       {/* The kit's heart sits beside the title, where a two line title would
           squeeze it. Over the photo it keeps a full tap target and reads the
@@ -84,15 +89,12 @@ const ReportTile = ({ report }: Props) => {
 
       <View style={styles.body}>
         {/* Every tile in the grid must be the same height, so nothing in
-            the body may add or drop a line: the title is held to one line
-            with the reward beside it, and the place row keeps its height
-            even when the report has no place. */}
-        <View style={styles.titleRow}>
-          <Text style={[styles.title, dimmed && styles.titleDimmed]} numberOfLines={1}>
-            {report.title}
-          </Text>
-          <RewardBadge cents={report.rewardCents} compact />
-        </View>
+            the body may add or drop a line: the title is held to one line,
+            and the place row keeps its height even when the report has no
+            place. The reward sits on the photo, not here. */}
+        <Text style={[styles.title, dimmed && styles.titleDimmed]} numberOfLines={1}>
+          {report.title}
+        </Text>
         <View style={styles.placeRow}>
           {place ? (
             <>
@@ -163,8 +165,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   body: { paddingHorizontal: 10, paddingTop: 9, paddingBottom: 10, gap: 4 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 20 },
-  title: { ...font.semibold, fontSize: 14, color: colors.ink, lineHeight: 18, flexShrink: 1 },
+  title: { ...font.semibold, fontSize: 14, color: colors.ink, lineHeight: 18 },
+  // Bottom right of the photo, clear of the share and heart buttons above.
+  reward: { position: 'absolute', right: 8, bottom: 8 },
   titleDimmed: { color: colors.inkMid },
   placeRow: { flexDirection: 'row', alignItems: 'center', gap: 3, height: 15 },
   place: { ...font.regular, fontSize: 11, lineHeight: 14, color: colors.inkSoft, flex: 1 },
