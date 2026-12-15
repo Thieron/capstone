@@ -37,6 +37,7 @@ export default function CampusMap({
     radiusMeters = SEARCH_RADIUS_M,
     activePinId,
     onMarkerPress,
+    onBackgroundPress,
     selected,
     onMapPress,
     userLocation,
@@ -93,6 +94,8 @@ export default function CampusMap({
             onMapReady={handleMapReady}
             onRegionChangeComplete={handleRegionChangeComplete}
             onPress={(e) => {
+                if (e.nativeEvent.action === 'marker-press') return;
+                onBackgroundPress?.();
                 const coord = e.nativeEvent.coordinate;
                 if (onMapPress && isOnGrounds(coord)) onMapPress(coord);
             }}
@@ -126,6 +129,7 @@ export default function CampusMap({
                         anchor={{ x: 0.5, y: active ? 1 : 0.5 }}
                         zIndex={active ? 2 : 1}
                         accessibilityLabel={active || count === 1 ? pin.title : `Choose from ${count} nearby reports`}
+                        stopPropagation
                         onPress={() => onMarkerPress?.(active ? [active] : group)}
                     >
                         {active ? <Pin fill={MAP_COLORS.marker} /> : (

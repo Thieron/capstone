@@ -88,17 +88,18 @@ function ReportMarkers({ pins, activePinId, onMarkerPress }: CampusMapProps) {
                     box-shadow:0 1px 4px #0004;color:white;font:bold 13px sans-serif">${count > 1 ? count : ''}</span></span>`,
         });
         return <Marker key={group[0].id} position={[pin.latitude, pin.longitude]} icon={icon}
-            title={label} alt={label} zIndexOffset={active ? 500 : 0}
+            bubblingMouseEvents={false} title={label} alt={label} zIndexOffset={active ? 500 : 0}
             eventHandlers={{ click: () => onMarkerPress?.(active ? [active] : group) }} />;
     });
 }
 
 // Leaflet only exposes clicks through a hook used inside MapContainer.
-function ClickToPlace({ onMapPress }: { onMapPress: (coord: Coordinate) => void }) {
+function MapPressHandler({ onMapPress, onBackgroundPress }: Pick<CampusMapProps, 'onMapPress' | 'onBackgroundPress'>) {
     useMapEvents({
         click: (e) => {
             const coord = { latitude: e.latlng.lat, longitude: e.latlng.lng };
-            if (isOnGrounds(coord)) onMapPress(coord);
+            onBackgroundPress?.();
+            if (onMapPress && isOnGrounds(coord)) onMapPress(coord);
         },
     });
     return null;
@@ -124,6 +125,7 @@ export default function CampusMap({
     radiusMeters = SEARCH_RADIUS_M,
     activePinId,
     onMarkerPress,
+    onBackgroundPress,
     selected,
     onMapPress,
     userLocation,
@@ -155,7 +157,7 @@ export default function CampusMap({
             ))}
             <ReportMarkers pins={pins} activePinId={activePinId} onMarkerPress={onMarkerPress} />
 
-            {onMapPress ? <ClickToPlace onMapPress={onMapPress} /> : null}
+            <MapPressHandler onMapPress={onMapPress} onBackgroundPress={onBackgroundPress} />
 
             {/* Navy rather than orange: this is the pin you are placing, not
                 one of the reports already on the map. Its circle is

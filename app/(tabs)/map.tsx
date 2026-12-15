@@ -195,7 +195,8 @@ const MapScreen = () => {
     ? live.filter(report => report.id === activePin.id)
     : choosing ? nearby : searchReports(live, query)
 
-  const browse = () => {
+  const clearSelection = () => {
+    setSheetOpen(false)
     setActiveId(undefined)
     setNearbyIds([])
   }
@@ -229,6 +230,7 @@ const MapScreen = () => {
           pins={pins}
           activePinId={activePin?.id}
           onMarkerPress={pressMarker}
+          onBackgroundPress={activePin || choosing ? clearSelection : undefined}
           userLocation={me}
           recenterKey={recenterKey}
         />
@@ -281,17 +283,25 @@ const MapScreen = () => {
               <Text style={styles.selectionTitle}>
                 {activePin ? 'Selected report' : `${nearby.length} nearby reports`}
               </Text>
-              <TouchableOpacity
-                accessibilityRole="button"
-                onPress={() => {
-                  if (activePin && nearby.length > 1) {
+              {activePin && nearby.length > 1 && (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  onPress={() => {
                     setActiveId(undefined)
                     setSheetOpen(true)
-                  } else browse()
-                }}
+                  }}
+                  style={styles.backButton}
+                >
+                  <Text style={styles.backLabel}>Nearby reports</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Clear map selection"
+                onPress={clearSelection}
                 style={styles.backButton}
               >
-                <Text style={styles.backLabel}>{activePin && nearby.length > 1 ? 'Nearby reports' : 'All reports'}</Text>
+                <Text style={styles.backLabel}>Clear</Text>
               </TouchableOpacity>
             </View>
           ) : <View style={styles.searchRow}>
@@ -439,8 +449,8 @@ const styles = StyleSheet.create({
   grabArea: { alignItems: 'center', paddingTop: 10, paddingBottom: 12, marginBottom: -4 },
   grab: { width: 44, height: 5, borderRadius: 3, backgroundColor: colors.border },
   selectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  selectionTitle: { ...font.semibold, color: colors.ink, fontSize: 17 },
-  backButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 6 },
+  selectionTitle: { flex: 1, ...font.semibold, color: colors.ink, fontSize: 17 },
+  backButton: { minWidth: 44, alignItems: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 6 },
   backLabel: { ...font.semibold, color: colors.markerText, fontSize: 13 },
   activeRow: { backgroundColor: colors.markerSoft },
   searchRow: {

@@ -66,6 +66,7 @@ export type CampusMapProps = {
     pins: MapPin[];
     radiusMeters?: number;
     activePinId?: string;
+    onBackgroundPress?: () => void;
     onMarkerPress?: (pins: MapPin[]) => void;
     // Picker mode (Report screen): tap the map to place a pin.
     selected?: Coordinate | null;
