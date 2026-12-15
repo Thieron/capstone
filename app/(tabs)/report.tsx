@@ -251,12 +251,13 @@ const Field = ({ label, optional, hint, error, style, children }: FieldProps) =>
 )
 
 type InputProps = TextInputProps & {
+  prefix?: string
   icon?: IconName
   invalid?: boolean
 }
 
 // Filled input: soft gray at rest, outlined in ink while focused, alert when invalid.
-const Input = ({ icon, invalid, multiline, style, onFocus, onBlur, ...rest }: InputProps) => {
+const Input = ({ icon, prefix, invalid, multiline, style, onFocus, onBlur, ...rest }: InputProps) => {
   const [focused, setFocused] = useState(false)
 
   return (
@@ -276,6 +277,7 @@ const Input = ({ icon, invalid, multiline, style, onFocus, onBlur, ...rest }: In
           style={styles.inputIcon}
         />
       ) : null}
+      {prefix && <Text aria-hidden style={styles.inputPrefix}>{prefix}</Text>}
       <TextInput
         {...rest}
         multiline={multiline}
@@ -311,6 +313,7 @@ const ReportScreen = () => {
   // Kept as the typed text, not a number, so a half-finished amount is
   // never silently rounded while someone is still typing it.
   const [reward, setReward] = useState('')
+  const updateReward = (amount: string) => setReward(amount.replace(/^\s*\$\s*/, ''))
   const [location, setLocation] = useState('')
   const [pin, setPin] = useState<Coordinate | null>(null)
   const [locationMode, setLocationMode] = useState<LocationMode>('area')
@@ -480,7 +483,7 @@ const ReportScreen = () => {
         setLocationMode(draft.locationMode as LocationMode)
         setKind((draft.kind as Kind) ?? 'lost')
         setHeldAt(draft.heldAt ?? '')
-        setReward(draft.reward ?? '')
+        updateReward(draft.reward ?? '')
         setRadius(draft.radius)
         setVisibility(draft.visibility as Visibility)
         if (draft.latitude != null && draft.longitude != null) {
@@ -1025,9 +1028,10 @@ const ReportScreen = () => {
               >
                 <Input
                   editable={!saving}
+                  prefix="$"
                   placeholder="25"
                   value={reward}
-                  onChangeText={setReward}
+                  onChangeText={updateReward}
                   keyboardType="decimal-pad"
                   invalid={!!parseReward(reward).error}
                   accessibilityLabel="Reward amount in dollars"
@@ -1421,6 +1425,7 @@ const styles = StyleSheet.create({
     // The wrapper draws the focus ring, so drop the browser's own outline.
     outlineWidth: 0,
   },
+  inputPrefix: { ...font.regular, fontSize: 16, color: colors.ink, marginRight: 2 },
   inputMultiline: { minHeight: 96, paddingVertical: 0, textAlignVertical: 'top' },
 
   // Map
