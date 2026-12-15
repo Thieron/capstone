@@ -3,9 +3,10 @@ import {
   Animated,
   Easing,
   PanResponder,
-  LayoutChangeEvent,
+  Image,
+  Keyboard,
   RefreshControl,
-  ScrollView,
+  FlatList,
   StyleSheet,
   Text,
   TextInput,
@@ -20,7 +21,7 @@ import NavDrawer from '../../components/NavDrawer'
 import ScreenHeader, { HeaderButton } from '../../components/ScreenHeader'
 import { useReports } from '../../context/ReportsContext'
 import * as Location from 'expo-location'
-import { SEARCH_RADIUS_M, type Coordinate, type MapPin } from '../../lib/campus'
+import { cameraForPins, SEARCH_RADIUS_M, type Coordinate, type MapPin } from '../../lib/campus'
 import { formatRadius } from '../../lib/searchRadius'
 import { useToast } from '../../context/ToastContext'
 import { searchReports } from '../../lib/search'
@@ -45,10 +46,15 @@ const MapScreen = () => {
   const [menuOpen, setMenuOpen] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
+  const [activeId, setActiveId] = useState<string>()
+  const [nearbyIds, setNearbyIds] = useState<string[]>([])
+  const [groupQuery, setGroupQuery] = useState('')
   const [query, setQuery] = useState('')
   // Measured rather than taken from the window, because the header and the
   // tab bar both eat into it.
-  const [areaHeight, setAreaHeight] = useState(0)
+  const [area, setArea] = useState({ width: 0, height: 0 })
+  const areaHeight = area.height
+  const [camera, setCamera] = useState<ReturnType<typeof cameraForPins>>()
   const slide = useRef(new Animated.Value(0)).current
   const { showToast } = useToast()
   const [me, setMe] = useState<Coordinate | null>(null)
@@ -70,6 +76,7 @@ const MapScreen = () => {
       const pos = await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.Balanced,
       })
+      setCamera(undefined)
       setMe({ latitude: pos.coords.latitude, longitude: pos.coords.longitude })
       setRecenterKey((n) => n + 1)
     } catch {
@@ -184,24 +191,45 @@ const MapScreen = () => {
       : []
   )
 
-  // Searches no longer share one radius, so the chip sums up the circles on
-  // the map: one value if they all match, otherwise the smallest to largest.
-  const radii = pins.map((pin) => pin.radius ?? SEARCH_RADIUS_M)
-  const smallest = Math.min(...radii)
-  const largest = Math.max(...radii)
-  const radiusLabel = pins.length === 0
-    ? null
-    : smallest === largest
-      ? `Search radius ${formatRadius(smallest)}`
-      : `Search radius ${smallest}–${formatRadius(largest)}`
+  const activePin = pins.find(pin => pin.id === activeId)
+  const groupIds = new Set(nearbyIds)
+  const nearby = live.filter(report => groupIds.has(report.id))
+  const choosing = !activePin && nearby.length > 0
+  const searchValue = choosing ? groupQuery : query
+  const updateSearch = choosing ? setGroupQuery : setQuery
+  const needle = searchValue.trim()
+  const matches = activePin
+    ? live.filter(report => report.id === activePin.id)
+    : searchReports(choosing ? nearby : live, searchValue)
+  const searchLabel = choosing ? 'Search these reports' : 'Search pinned reports'
 
-  // The app had no search anywhere. The sheet is where someone is already
-  // looking for a specific item, so it starts here.
-  // Was its own substring test over three fields. It now calls the same
-  // matcher the feed uses, so a search that finds something on one screen
-  // finds it on the other.
-  const needle = query.trim()
-  const matches = searchReports(live, query)
+  const focusPins = (points: Coordinate[]) => {
+    setCamera(cameraForPins(points, area.width, areaHeight - PEEK))
+    setRecenterKey(n => n + 1)
+  }
+
+  const clearSelection = () => {
+    Keyboard.dismiss()
+    setGroupQuery('')
+    setSheetOpen(false)
+    setActiveId(undefined)
+    setNearbyIds([])
+  }
+
+  const pressMarker = (group: MapPin[]) => {
+    Keyboard.dismiss()
+    tapLight()
+    if (group.length === 1 && group[0].id === activePin?.id) {
+      router.push(`/item/${group[0].id}`)
+      return
+    }
+    setGroupQuery('')
+    if (group.length > 1) setNearbyIds(group.map(pin => pin.id))
+    else if (!nearbyIds.includes(group[0].id)) setNearbyIds([])
+    if (group.length > 1 || choosing) focusPins(group)
+    setActiveId(group.length === 1 ? group[0].id : undefined)
+    setSheetOpen(false)
+  }
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -213,18 +241,24 @@ const MapScreen = () => {
 
       <View
         style={styles.area}
-        onLayout={(e: LayoutChangeEvent) => setAreaHeight(e.nativeEvent.layout.height)}
+        onLayout={({ nativeEvent: { layout } }) => setArea({ width: layout.width, height: layout.height })}
       >
-        <CampusMap
-          pins={pins}
-          onPinPress={(pin) => router.push(`/item/${pin.id}`)}
-          userLocation={me}
-          recenterKey={recenterKey}
-        />
+        <View style={styles.mapViewport}>
+          <CampusMap
+            pins={pins}
+            activePinId={activePin?.id}
+            onMarkerPress={pressMarker}
+            onBackgroundPress={activePin || choosing ? clearSelection : undefined}
+            userLocation={me}
+            recenterTo={camera?.center}
+            recenterZoom={camera?.zoom}
+            recenterKey={recenterKey}
+          />
+        </View>
 
-        {radiusLabel ? (
+        {activePin ? (
           <View style={styles.radiusChip} pointerEvents="none">
-            <Text style={styles.radiusChipText}>{radiusLabel}</Text>
+            <Text style={styles.radiusChipText}>Search radius {formatRadius(activePin.radius ?? SEARCH_RADIUS_M)}</Text>
           </View>
         ) : null}
 
@@ -265,22 +299,49 @@ const MapScreen = () => {
             <View style={styles.grab} />
           </View>
 
-          <View style={styles.searchRow}>
+          {activePin || choosing ? (
+            <View style={styles.selectionHeader}>
+              <Text style={styles.selectionTitle}>
+                {activePin ? 'Selected report' : `${nearby.length} nearby reports`}
+              </Text>
+              {activePin && nearby.length > 1 && (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setActiveId(undefined)
+                    setSheetOpen(true)
+                  }}
+                  style={styles.backButton}
+                >
+                  <Text style={styles.backLabel}>Nearby reports</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Clear map selection"
+                onPress={clearSelection}
+                style={styles.backButton}
+              >
+                <Text style={styles.backLabel}>Clear</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+          {!activePin && <View style={styles.searchRow}>
             <Ionicons name="search" size={16} color={colors.inkSoft} />
             <TextInput
               style={styles.searchInput}
-              value={query}
-              onChangeText={setQuery}
-              placeholder="Search pinned reports"
+              value={searchValue}
+              onChangeText={updateSearch}
+              placeholder={searchLabel}
               placeholderTextColor={colors.inkSoft}
               // Typing in a collapsed sheet would hide the results.
               onFocus={() => setSheetOpen(true)}
               returnKeyType="search"
-              accessibilityLabel="Search pinned reports"
+              accessibilityLabel={searchLabel}
             />
-            {query ? (
+            {searchValue ? (
               <TouchableOpacity
-                onPress={() => setQuery('')}
+                onPress={() => updateSearch('')}
                 hitSlop={8}
                 accessibilityRole="button"
                 accessibilityLabel="Clear search"
@@ -288,13 +349,15 @@ const MapScreen = () => {
                 <Ionicons name="close-circle" size={16} color={colors.inkSoft} />
               </TouchableOpacity>
             ) : null}
-          </View>
+          </View>}
 
           <Text style={styles.legend}>
-            The pin is where it was lost. The circle is who gets notified.
+            {activePin ? 'The circle shows the notification area.' : choosing
+              ? 'Choose a report to see its pin.' : 'Tap a dot to select a report, or a number to see nearby reports.'}
           </Text>
 
-          <ScrollView
+          <FlatList
+            key={activePin?.id ?? (choosing ? nearbyIds.join(',') : 'browse')}
             contentContainerStyle={styles.list}
             keyboardShouldPersistTaps="handled"
             refreshControl={
@@ -302,11 +365,12 @@ const MapScreen = () => {
                 refreshing={refreshing}
                 onRefresh={onRefresh}
                 tintColor={colors.marker}
-            colors={[colors.marker]}
+                colors={[colors.marker]}
               />
             }
-          >
-            {matches.length === 0 ? (
+            data={matches}
+            keyExtractor={report => report.id}
+            ListEmptyComponent={(
               <View style={styles.emptyCard}>
                 <Ionicons name="map-outline" size={26} color={colors.inkSoft} />
                 <Text style={styles.emptyTitle}>
@@ -318,34 +382,52 @@ const MapScreen = () => {
                     : 'Active reports with a dropped pin appear here.'}
                 </Text>
               </View>
-            ) : (
-              matches.map((report) => {
-                const unplotted = report.latitude == null
-                return (
-                  <TouchableOpacity
-                    key={report.id}
-                    activeOpacity={0.7}
-                    style={styles.pinRow}
-                    onPress={() => router.push(`/item/${report.id}`)}
-                  >
-                    <Ionicons
-                      name={unplotted ? 'help-circle-outline' : 'location'}
-                      size={20}
-                      color={unplotted ? colors.inkSoft : colors.marker}
-                    />
-                    <View style={styles.pinBody}>
-                      <Text style={styles.pinRowTitle} numberOfLines={1}>{report.title}</Text>
-                      <Text style={styles.pinRowMeta} numberOfLines={1}>
-                        {report.building?.trim() || report.location || 'No location given'}
-                        {unplotted ? ' · no pin dropped' : ` · ${formatRadius(report.searchRadius)} radius`}
-                      </Text>
-                    </View>
-                    <Ionicons name="chevron-forward" size={16} color={colors.inkSoft} />
-                  </TouchableOpacity>
-                )
-              })
             )}
-          </ScrollView>
+            renderItem={({ item: report }) => {
+              const unplotted = report.latitude == null
+              return (
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  style={[styles.pinRow, activePin && styles.activeRow]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${choosing ? 'Select' : 'Open'} ${report.title}`}
+                  onPress={() => {
+                    if (choosing) {
+                      tapLight()
+                      Keyboard.dismiss()
+                      if (report.latitude != null && report.longitude != null) {
+                        focusPins([{ latitude: report.latitude, longitude: report.longitude }])
+                      }
+                      setActiveId(report.id)
+                      setSheetOpen(false)
+                    } else router.push(`/item/${report.id}`)
+                  }}
+                >
+                  {choosing && report.imageUri ? (
+                    <Image source={{ uri: report.imageUri }} style={styles.thumbnail} />
+                  ) : <Ionicons
+                    name={unplotted ? 'help-circle-outline' : 'location'}
+                    size={20}
+                    color={unplotted ? colors.inkSoft : colors.marker}
+                  />}
+                  <View style={styles.pinBody}>
+                    <Text style={styles.pinRowTitle} numberOfLines={1}>{report.title}</Text>
+                    <Text style={styles.pinRowMeta} numberOfLines={1}>
+                      {report.building?.trim() || report.location || 'No location given'}
+                      {choosing ? '' : unplotted ? ' · no pin dropped' : ` · ${formatRadius(report.searchRadius)} radius`}
+                    </Text>
+                    {choosing && <Text style={styles.pinRowMeta}>
+                      Reported {report.createdAt.toLocaleString(undefined, {
+                        month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+                      })}
+                    </Text>}
+                  </View>
+                  {activePin && <Text style={styles.backLabel}>Open report</Text>}
+                  <Ionicons name="chevron-forward" size={16} color={colors.inkSoft} />
+                </TouchableOpacity>
+              )
+            }}
+          />
         </Animated.View>
       </View>
 
@@ -358,6 +440,8 @@ export default MapScreen
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.ink },
+  mapViewport: { ...StyleSheet.absoluteFill, bottom: PEEK },
+  thumbnail: { width: 40, height: 40, borderRadius: 7, backgroundColor: colors.background },
   area: { flex: 1, backgroundColor: colors.background, overflow: 'hidden' },
   // Leaflet's panes sit high on web, so anything floating over the map has to
   // clear them.
@@ -398,6 +482,11 @@ const styles = StyleSheet.create({
   },
   grabArea: { alignItems: 'center', paddingTop: 10, paddingBottom: 12, marginBottom: -4 },
   grab: { width: 44, height: 5, borderRadius: 3, backgroundColor: colors.border },
+  selectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  selectionTitle: { flex: 1, ...font.semibold, color: colors.ink, fontSize: 17 },
+  backButton: { minWidth: 44, alignItems: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 6 },
+  backLabel: { ...font.semibold, color: colors.markerText, fontSize: 13 },
+  activeRow: { backgroundColor: colors.markerSoft },
   searchRow: {
     flexDirection: 'row',
     alignItems: 'center',

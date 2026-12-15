@@ -1,20 +1,20 @@
 // Web version (what you see at localhost:8081). Leaflet + CARTO tiles, no API key.
 // @ts-ignore -- Leaflet's stylesheet (tile/popup layout). Metro bundles it; TS just has no types for CSS.
 import 'leaflet/dist/leaflet.css';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { divIcon, type LatLngBoundsExpression } from 'leaflet';
 import {
     Circle,
     CircleMarker,
     MapContainer,
     Marker,
-    Popup,
     TileLayer,
     useMap,
     useMapEvents,
 } from 'react-leaflet';
 import {
     CampusMapProps,
+    groupMapPins,
     MAP_COLORS,
     MAX_ZOOM,
     MIN_ZOOM,
@@ -67,12 +67,39 @@ const pinIcon = (fill: string) =>
 const reportIcon = pinIcon(MAP_COLORS.marker);
 const selectedIcon = pinIcon(MAP_COLORS.ink);
 
+function ReportMarkers({ pins, activePinId, onMarkerPress }: CampusMapProps) {
+    const map = useMap();
+    const [zoom, setZoom] = useState(map.getZoom());
+    useMapEvents({ zoomend: () => setZoom(map.getZoom()) });
+    const groups = groupMapPins(pins, 360 / (256 * 2 ** zoom));
+    return groups.map((group) => {
+        const active = group.find(pin => pin.id === activePinId);
+        const pin = active ?? group[0];
+        const count = group.length;
+        const label = active || count === 1 ? pin.title : `Choose from ${count} nearby reports`;
+        const size = count === 1 ? 14 : 30;
+        const icon = active ? reportIcon : divIcon({
+            className: '',
+            iconSize: [44, 44],
+            iconAnchor: [22, 22],
+            html: `<span style="display:grid;height:100%;place-items:center">
+                <span style="display:grid;place-items:center;box-sizing:border-box;min-width:${size}px;height:${size}px;
+                    border:2px solid white;border-radius:99px;background:${MAP_COLORS.marker};
+                    box-shadow:0 1px 4px #0004;color:white;font:bold 13px sans-serif">${count > 1 ? count : ''}</span></span>`,
+        });
+        return <Marker key={group[0].id} position={[pin.latitude, pin.longitude]} icon={icon}
+            bubblingMouseEvents={false} title={label} alt={label} zIndexOffset={active ? 500 : 0}
+            eventHandlers={{ click: () => onMarkerPress?.(active ? [active] : group) }} />;
+    });
+}
+
 // Leaflet only exposes clicks through a hook used inside MapContainer.
-function ClickToPlace({ onMapPress }: { onMapPress: (coord: Coordinate) => void }) {
+function MapPressHandler({ onMapPress, onBackgroundPress }: Pick<CampusMapProps, 'onMapPress' | 'onBackgroundPress'>) {
     useMapEvents({
         click: (e) => {
             const coord = { latitude: e.latlng.lat, longitude: e.latlng.lng };
-            if (isOnGrounds(coord)) onMapPress(coord);
+            onBackgroundPress?.();
+            if (onMapPress && isOnGrounds(coord)) onMapPress(coord);
         },
     });
     return null;
@@ -96,7 +123,9 @@ function Recenter({ target, trigger, zoom = 17 }: {
 export default function CampusMap({
     pins,
     radiusMeters = SEARCH_RADIUS_M,
-    onPinPress,
+    activePinId,
+    onMarkerPress,
+    onBackgroundPress,
     selected,
     onMapPress,
     userLocation,
@@ -121,39 +150,14 @@ export default function CampusMap({
                 className={TILE_CLASS}
             />
 
-            {/* Soft orange wash, no hard outline. The zone is context for the
-                pin sitting on it, so it should not compete with it.
-                Each zone uses its own report's radius; radiusMeters is only
-                the fallback. Updated with Claude on 2026-11-20. */}
-            {pins.map((pin) => (
-                <Circle
-                    key={`zone-${pin.id}`}
-                    center={[pin.latitude, pin.longitude]}
-                    radius={pin.radius ?? radiusMeters}
-                    pathOptions={{
-                        color: MAP_COLORS.zoneStroke,
-                        weight: 1,
-                        fillColor: MAP_COLORS.marker,
-                        fillOpacity: 0.1,
-                    }}
-                />
+            {pins.filter(pin => pin.id === activePinId).map(pin => (
+                <Circle key={pin.id} center={[pin.latitude, pin.longitude]}
+                    radius={pin.radius ?? radiusMeters} interactive={false}
+                    pathOptions={{ color: MAP_COLORS.zoneStroke, weight: 1, fillColor: MAP_COLORS.marker, fillOpacity: 0.1 }} />
             ))}
+            <ReportMarkers pins={pins} activePinId={activePinId} onMarkerPress={onMarkerPress} />
 
-            {pins.map((pin) => (
-                <Marker
-                    key={pin.id}
-                    position={[pin.latitude, pin.longitude]}
-                    icon={reportIcon}
-                    eventHandlers={{ click: () => onPinPress?.(pin) }}
-                >
-                    <Popup>
-                        <strong>{pin.title}</strong>
-                        {pin.subtitle ? <div>{pin.subtitle}</div> : null}
-                    </Popup>
-                </Marker>
-            ))}
-
-            {onMapPress ? <ClickToPlace onMapPress={onMapPress} /> : null}
+            <MapPressHandler onMapPress={onMapPress} onBackgroundPress={onBackgroundPress} />
 
             {/* Navy rather than orange: this is the pin you are placing, not
                 one of the reports already on the map. Its circle is
