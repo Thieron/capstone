@@ -46,8 +46,9 @@ export const STATE_COLOR: Record<ReportState, string> = {
   ready_for_pickup: colors.info,
   recovered: colors.recovered,
   expired: colors.expired,
-  urgent: colors.alert,
-  active: colors.marker,
+  urgent: colors.alertText,
+  // Text on a tint, not a fill, so it uses the darker indigo.
+  active: colors.markerText,
 }
 
 export const STATE_LABEL: Record<ReportState, string> = {

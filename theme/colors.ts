@@ -14,11 +14,18 @@ const palette = {
   // phone and leaves somewhere darker to go.
   ink: '#12141A',
   inkMid: '#555C6B',      // body copy on light surfaces
-  inkSoft: '#8A90A0',     // captions, inactive state, placeholders
+  // Dark enough to pass WCAG AA on both white and the ground. The obvious
+  // grey for this job is two steps lighter and lands around 3:1, which
+  // fails for body text, and this token carries every caption, hint and
+  // meta line in the app.
+  inkSoft: '#656C7C',
 
   // Indigo. Live searches, primary actions, the selected tab.
   marker: '#5B5BD6',
   markerSoft: '#E7E7FB',
+  // A darker indigo for small text sitting on markerSoft. The accent
+  // itself only reaches 4.4:1 there, which is a miss for 10px type.
+  markerText: '#4F46C4',
 
   // Recovered. Emerald, darkened enough to carry small text on white.
   recovered: '#047857',
@@ -28,12 +35,15 @@ const palette = {
   info: '#0369A1',
   infoSoft: '#E0F2FE',
 
-  expired: '#9CA3AF',
+  expired: '#5E6573',
 
   // Alert. Rose rather than a fire-engine red, which sits better beside
   // indigo than a pure primary would.
   alert: '#E11D48',
   alertSoft: '#FFE4E6',
+  // Same reason as markerText: the alert red is for fills and icons, this
+  // darker one is for the small text that sits on alertSoft.
+  alertText: '#C81040',
 
   // A cool near-white ground with white cards on it. The old ground was
   // warm sand, chosen so white cards would separate from it; a cool grey
@@ -53,6 +63,8 @@ export const colors = {
   recovered: palette.recovered,
   recoveredSoft: palette.recoveredSoft,
   expired: palette.expired,
+  markerText: palette.markerText,
+  alertText: palette.alertText,
   alert: palette.alert,
   alertSoft: palette.alertSoft,
   info: palette.info,
