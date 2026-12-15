@@ -6,14 +6,15 @@ import type { ReactNode } from 'react'
 import { Platform, StyleSheet, View } from 'react-native'
 import { Stack } from 'expo-router'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
+import { StatusBar } from 'expo-status-bar'
 import * as SplashScreen from 'expo-splash-screen'
 import {
   useFonts,
-  Poppins_400Regular,
-  Poppins_500Medium,
-  Poppins_600SemiBold,
-  Poppins_700Bold,
-} from '@expo-google-fonts/poppins'
+  IBMPlexSans_400Regular,
+  IBMPlexSans_500Medium,
+  IBMPlexSans_600SemiBold,
+  IBMPlexSans_700Bold,
+} from '@expo-google-fonts/ibm-plex-sans'
 import { ReportsProvider } from '../context/ReportsContext'
 import { FavoritesProvider } from '../context/FavoritesContext'
 import { NotificationsProvider } from '../context/NotificationsContext'
@@ -39,10 +40,10 @@ function Frame({ children }: { children: ReactNode }) {
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
-    Poppins_400Regular,
-    Poppins_500Medium,
-    Poppins_600SemiBold,
-    Poppins_700Bold,
+    IBMPlexSans_400Regular,
+    IBMPlexSans_500Medium,
+    IBMPlexSans_600SemiBold,
+    IBMPlexSans_700Bold,
   })
 
   useEffect(() => {
@@ -57,6 +58,13 @@ export default function RootLayout() {
     // measurement starts at zero and corrects a frame later, which is what
     // made the drawer's header jump. Measured once out here, it is stable.
     <SafeAreaProvider>
+      {/* Every screen puts a near-black band at the top. Nothing set the
+          status bar style before, so it kept the platform default of dark
+          icons, which on that band are invisible. It was already wrong on
+          the old navy header and only got worse on graphite. Screens that
+          need dark icons for a moment, like the report map, push their own
+          entry on top of this. */}
+      <StatusBar style="light" />
       <ReportsProvider>
         <NotificationsProvider>
           {/* Inside Reports and Notifications: the zone check reads both. */}
@@ -86,7 +94,7 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: '#0E1324',
+    backgroundColor: colors.ink,
     alignItems: 'center',
   },
   device: {

@@ -1,26 +1,56 @@
-// PinIt visual system, built on the University of Virginia brand palette.
-// Primaries are exact: brand.virginia.edu/design-assets/colors.
-// Status colours are taken from UVA secondaries, but darkened where they carry
-// small text, because UVA Green and Magenta at full strength fail contrast on
-// white. The published 25% tints are used as-is for backgrounds.
+// PinIt visual system.
+//
+// Neutral canvas, one accent. The app used to be built on the UVA brand
+// palette: beige ground, navy ink, orange accent. It read as a university
+// project because that is exactly what those three colours say. This is a
+// cool graphite scale with a single indigo accent, which is the vocabulary
+// of the software people actually use.
+//
+// The rule that keeps it from drifting: grey carries the interface, indigo
+// marks what is live, and the other three hues are reserved for the three
+// states a report can be in. Nothing else gets a colour.
 const palette = {
-  ink: '#232D4B',          // UVA Blue
-  inkMid: '#4C5672',       // derived, for body copy on light surfaces
-  inkSoft: '#858DA3',      // derived, for captions and inactive state
-  marker: '#E57200',       // UVA Orange
-  markerSoft: '#F9DCBF',   // UVA Orange 25%
-  recovered: '#3F8A2E',    // UVA Green darkened to pass on white
-  recoveredSoft: '#D8EED1',// UVA Green 25%
-  expired: '#8B93A5',
-  alert: '#C32B52',        // UVA Magenta darkened to pass on white
-  alertSoft: '#FBCFDA',    // UVA Magenta 25%
-  info: '#009FDF',         // UVA Cyan
-  // Warm sand, not neutral grey. White cards on a cool near-white gave
-  // almost no separation, which is what made the app read washed out.
-  // Grounds is brick and warm stone, so the ground is warm too.
-  stone: '#F5F1EA',
+  // Graphite. Near-black rather than true black, which reads softer on a
+  // phone and leaves somewhere darker to go.
+  ink: '#12141A',
+  inkMid: '#555C6B',      // body copy on light surfaces
+  // Dark enough to pass WCAG AA on both white and the ground. The obvious
+  // grey for this job is two steps lighter and lands around 3:1, which
+  // fails for body text, and this token carries every caption, hint and
+  // meta line in the app.
+  inkSoft: '#656C7C',
+
+  // Indigo. Live searches, primary actions, the selected tab.
+  marker: '#5B5BD6',
+  markerSoft: '#E7E7FB',
+  // A darker indigo for small text sitting on markerSoft. The accent
+  // itself only reaches 4.4:1 there, which is a miss for 10px type.
+  markerText: '#4F46C4',
+
+  // Recovered. Emerald, darkened enough to carry small text on white.
+  recovered: '#047857',
+  recoveredSoft: '#D1FAE5',
+
+  // Turned in. Sky, far enough from indigo to read as a different state.
+  info: '#0369A1',
+  infoSoft: '#E0F2FE',
+
+  expired: '#5E6573',
+
+  // Alert. Rose rather than a fire-engine red, which sits better beside
+  // indigo than a pure primary would.
+  alert: '#E11D48',
+  alertSoft: '#FFE4E6',
+  // Same reason as markerText: the alert red is for fills and icons, this
+  // darker one is for the small text that sits on alertSoft.
+  alertText: '#C81040',
+
+  // A cool near-white ground with white cards on it. The old ground was
+  // warm sand, chosen so white cards would separate from it; a cool grey
+  // does the same job without the beige.
+  slate: '#F4F5F7',
   white: '#FFFFFF',
-  rule: '#E6DFD4',        // hairline warmed to match the ground
+  rule: '#E6E8EC',
 }
 
 export const colors = {
@@ -33,9 +63,12 @@ export const colors = {
   recovered: palette.recovered,
   recoveredSoft: palette.recoveredSoft,
   expired: palette.expired,
+  markerText: palette.markerText,
+  alertText: palette.alertText,
   alert: palette.alert,
   alertSoft: palette.alertSoft,
   info: palette.info,
+  infoSoft: palette.infoSoft,
 
   // Legacy names kept so existing screens keep compiling.
   // Worth a rename pass once the restyle settles.
@@ -50,9 +83,9 @@ export const colors = {
   faint: palette.inkSoft,
   border: palette.rule,
   surface: palette.white,
-  background: palette.stone,
-  // Secondary text and icons on the navy header band.
-  headerMuted: '#9AA3BA',
+  background: palette.slate,
+  // Secondary text and icons on the dark header band.
+  headerMuted: '#9196A6',
   danger: palette.alert,
 }
 
@@ -60,32 +93,34 @@ export const colors = {
 // border is a drawn edge, which is what made the app read as a wireframe; a
 // shadow is depth, which is what the kit uses and why its cards look settled.
 //
-// The shadow is warm and nearly transparent. Pure black at any real strength
-// looks like dirt on a sand ground, so this is a brown-black at 7%, spread
-// wide and offset barely at all.
+// The shadow used to be a warm brown, chosen to sit on a sand ground. On a
+// cool grey it read as dirt, so it is now a cool near-black, tighter and
+// closer to the card, which is what makes an interface look crisp rather
+// than soft.
 export const shadow = {
   // Everyday cards, rows and tiles.
   card: {
-    shadowColor: '#2A2118',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.07,
-    shadowRadius: 10,
+    shadowColor: '#0B0F1A',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 3,
     // Android ignores the four above and uses this instead.
-    elevation: 2,
+    elevation: 1,
   },
   // Things that sit over other things: the map sheet, floating buttons.
   raised: {
-    shadowColor: '#2A2118',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.13,
-    shadowRadius: 18,
-    elevation: 7,
+    shadowColor: '#0B0F1A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    elevation: 6,
   },
 }
 
 export const layout = {
   maxWidth: 480,
-  radius: 10,
-  radiusLg: 14,
-  edgeWidth: 4,
+  // Tighter than before. Soft corners read friendly; these read built.
+  radius: 8,
+  radiusLg: 10,
+  edgeWidth: 3,
 }

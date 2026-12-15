@@ -8,6 +8,7 @@ import {
   stateOf,
   timeLeft,
 } from '../lib/reportState'
+import { Ionicons } from '@expo/vector-icons'
 import RewardBadge from './RewardBadge'
 import { colors, layout, shadow } from '../theme/colors'
 import { font } from '../theme/type'
@@ -37,10 +38,10 @@ export default function ReportCard({ report, showStatus, footer }: Props) {
               resizeMode="cover"
             />
           ) : (
+            // Same treatment as the feed tile: a quiet icon rather than
+            // the title's initial, which said nothing and shouted it.
             <View style={[styles.thumb, styles.thumbEmpty]}>
-              <Text style={styles.thumbEmptyText}>
-                {report.title.charAt(0).toUpperCase()}
-              </Text>
+              <Ionicons name="image-outline" size={18} color={colors.inkSoft} style={styles.thumbIcon} />
             </View>
           )}
 
@@ -126,11 +127,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  thumbEmptyText: {
-    ...font.bold,
-    fontSize: 22,
-    color: colors.inkSoft,
-  },
+  // Decorative. The status pill carries the meaning.
+  thumbIcon: { opacity: 0.4 },
   body: {
     flex: 1,
     marginLeft: 14,

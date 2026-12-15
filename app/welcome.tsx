@@ -97,7 +97,7 @@ const styles = StyleSheet.create({
   subtitle: {
     ...font.regular,
     fontSize: 15,
-    color: '#9AA3BA',
+    color: colors.headerMuted,
     textAlign: 'center',
     lineHeight: 22,
     marginTop: 10,

@@ -652,6 +652,38 @@ const ReportScreen = () => {
     }
   }
 
+  // Posting needs an account, and the database says so on the insert. Until
+  // now nothing said so earlier, so a signed-out visitor could drop a pin,
+  // write a description, choose who can see it, and only find out on the
+  // final tap. Three steps of work thrown away is not a thing to learn at
+  // the end.
+  if (!userId) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={['top']}>
+        <ScreenHeader
+          title="Report an item"
+          actions={<HeaderButton icon="menu" label="Open menu" onPress={() => setMenuOpen(true)} />}
+        />
+        <View style={styles.signInWall}>
+          <Ionicons name="lock-closed-outline" size={26} color={colors.inkSoft} />
+          <Text style={styles.signInTitle}>Log in to post a report</Text>
+          <Text style={styles.signInText}>
+            Posting needs an account so people can reach you about your item.
+            You can keep browsing without one.
+          </Text>
+          <TouchableOpacity
+            style={styles.signInButton}
+            onPress={() => router.replace('/')}
+            accessibilityRole="button"
+          >
+            <Text style={styles.signInButtonText}>Log in or sign up</Text>
+          </TouchableOpacity>
+        </View>
+        <NavDrawer visible={menuOpen} onClose={() => setMenuOpen(false)} />
+      </SafeAreaView>
+    )
+  }
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScreenHeader
@@ -1339,6 +1371,30 @@ const styles = StyleSheet.create({
   optional: { ...font.regular, fontSize: 13, color: colors.inkSoft },
   fieldErrorRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   fieldError: { ...font.medium, fontSize: 13, color: colors.alert },
+  signInWall: {
+    flex: 1,
+    backgroundColor: colors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 40,
+    gap: 10,
+  },
+  signInTitle: { ...font.bold, fontSize: 18, color: colors.ink, marginTop: 4 },
+  signInText: {
+    ...font.regular,
+    fontSize: 14,
+    color: colors.inkMid,
+    textAlign: 'center',
+    lineHeight: 20,
+  },
+  signInButton: {
+    marginTop: 10,
+    backgroundColor: colors.marker,
+    borderRadius: layout.radius,
+    paddingHorizontal: 22,
+    paddingVertical: 13,
+  },
+  signInButtonText: { ...font.semibold, fontSize: 15, color: colors.surface },
   mapHintError: { ...font.medium, color: colors.alert },
   fieldHint: { ...font.regular, fontSize: 12, color: colors.inkSoft, lineHeight: 17 },
   inputWrap: {

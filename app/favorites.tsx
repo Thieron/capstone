@@ -62,6 +62,7 @@ const Favorites = () => {
             refreshing={refreshing}
             onRefresh={() => void onPullRefresh()}
             tintColor={colors.marker}
+            colors={[colors.marker]}
           />
         }
       >

@@ -39,14 +39,16 @@ export function timeLeft(expiresAt: Date) {
   return `${minutes}m left`
 }
 
-// Ready for pickup is the one state with no UVA token behind it, because it
-// is neither a warning nor a success. Cyan is the brand's own secondary.
+// Turned in is neither a warning nor a success, so it gets its own hue
+// rather than borrowing one. Sky, kept far enough from the indigo accent
+// that a tile waiting for its owner cannot be mistaken for a live search.
 export const STATE_COLOR: Record<ReportState, string> = {
-  ready_for_pickup: '#1B6FA8',
+  ready_for_pickup: colors.info,
   recovered: colors.recovered,
   expired: colors.expired,
-  urgent: colors.alert,
-  active: colors.marker,
+  urgent: colors.alertText,
+  // Text on a tint, not a fill, so it uses the darker indigo.
+  active: colors.markerText,
 }
 
 export const STATE_LABEL: Record<ReportState, string> = {
@@ -58,9 +60,9 @@ export const STATE_LABEL: Record<ReportState, string> = {
 }
 
 export const STATE_TINT: Record<ReportState, string> = {
-  ready_for_pickup: '#E5F0FA',
+  ready_for_pickup: colors.infoSoft,
   recovered: colors.recoveredSoft,
-  expired: '#E8EAE6',
+  expired: '#EBECEF',
   urgent: colors.alertSoft,
   active: colors.markerSoft,
 }

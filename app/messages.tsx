@@ -221,7 +221,8 @@ const Messages = () => {
                 {...scrollProps}
                 contentContainerStyle={styles.scroll}
                 refreshControl={
-                    <RefreshControl refreshing={refreshing} onRefresh={() => void onPullRefresh()} tintColor={colors.marker} />
+                    <RefreshControl refreshing={refreshing} onRefresh={() => void onPullRefresh()} tintColor={colors.marker}
+            colors={[colors.marker]} />
                 }
             >
                 <View style={styles.column}>{renderBody()}</View>

@@ -98,7 +98,7 @@ const styles = StyleSheet.create({
   tagline: {
     ...font.regular,
     fontSize: 15,
-    color: '#9AA3BA',
+    color: colors.headerMuted,
     marginTop: 8,
     textAlign: 'center',
     lineHeight: 21,
@@ -124,13 +124,13 @@ const styles = StyleSheet.create({
   guestText: {
     ...font.medium,
     fontSize: 14,
-    color: '#9AA3BA',
+    color: colors.headerMuted,
     textDecorationLine: 'underline',
   },
   footnote: {
     ...font.regular,
     fontSize: 12,
-    color: '#6E7893',
+    color: colors.inkMid,
     textAlign: 'center',
     marginTop: 26,
     lineHeight: 18,

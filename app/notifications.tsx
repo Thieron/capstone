@@ -136,7 +136,8 @@ const Notifications = () => {
         style={styles.body}
         contentContainerStyle={styles.scroll}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.marker} />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.marker}
+            colors={[colors.marker]} />
         }
       >
         <View style={styles.column}>

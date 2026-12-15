@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ComponentRef } from 'react'
 import {
+  Animated,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -16,6 +17,7 @@ import { useReports } from '../../context/ReportsContext'
 import type { Report } from '../../context/ReportsContext'
 import { useNotifications } from '../../context/NotificationsContext'
 import ReportTile from '../../components/ReportTile'
+import AnimatedTile from '../../components/AnimatedTile'
 import Hotspots from '../../components/Hotspots'
 import { SkeletonGrid } from '../../components/Skeleton'
 import NavDrawer from '../../components/NavDrawer'
@@ -73,7 +75,7 @@ const Feed = () => {
   const router = useRouter()
   // The feed filters the full list itself now, so the Recovered tab has
   // something to show. Hotspots needs resolved reports for its recovery rate.
-  const { reports, loading, loadError, refreshReports } = useReports()
+  const { reports, loading, loadError, refreshReports, userId } = useReports()
   useFocusEffect(useCallback(() => { void refreshReports() }, [refreshReports]))
   const [refreshing, setRefreshing] = useState(false)
   const [spotsOpen, setSpotsOpen] = useState(false)
@@ -97,9 +99,11 @@ const Feed = () => {
   useEffect(() => {
     if (!searchOpen) return
     let active = true
-    void loadRecentSearches().then((found) => { if (active) setRecents(found) })
+    void loadRecentSearches(userId).then((found) => { if (active) setRecents(found) })
     return () => { active = false }
-  }, [searchOpen])
+    // userId is a dependency so switching account swaps the list rather
+    // than showing the previous person's.
+  }, [searchOpen, userId])
 
   const closeSearch = () => {
     tapLight()
@@ -110,7 +114,7 @@ const Feed = () => {
   // Saved on submit rather than on every keystroke, so the list holds things
   // someone meant to search for, not every prefix they typed on the way.
   const commitSearch = () => {
-    void rememberSearch(query).then(setRecents)
+    void rememberSearch(userId, query).then(setRecents)
   }
 
   const onRefresh = async () => {
@@ -139,6 +143,38 @@ const Feed = () => {
       { key: 'found', title: 'Turned in \u2014 is one of these yours?', items: visible.filter((r) => r.kind === 'found') },
     ].filter((group) => group.items.length > 0)
     : [{ key: 'one', title: null, items: visible }]
+
+  // The underline is measured rather than guessed, because the labels are
+  // words of different lengths and the row scrolls.
+  const [tabLayouts, setTabLayouts] = useState<Record<string, { x: number; width: number }>>({})
+  const underlineX = useRef(new Animated.Value(0)).current
+  const underlineW = useRef(new Animated.Value(0)).current
+  const underlineReady = useRef(false)
+
+  useEffect(() => {
+    const at = tabLayouts[filter]
+    if (!at) return
+    // The first measurement jumps into place; every later change slides.
+    if (!underlineReady.current) {
+      underlineReady.current = true
+      underlineX.setValue(at.x)
+      underlineW.setValue(at.width)
+      return
+    }
+    Animated.parallel([
+      // Layout properties cannot run on the native driver, but this is two
+      // numbers on one small view, which the UI thread handles fine.
+      Animated.timing(underlineX, { toValue: at.x, duration: 180, useNativeDriver: false }),
+      Animated.timing(underlineW, { toValue: at.width, duration: 180, useNativeDriver: false }),
+    ]).start()
+  }, [filter, tabLayouts, underlineX, underlineW])
+
+  // The entrance stagger runs across both groups rather than restarting at
+  // the second heading, so the whole screen lands as one wave.
+  const groupOffset = (key: string) => {
+    const at = sections.findIndex((group) => group.key === key)
+    return sections.slice(0, Math.max(at, 0)).reduce((n, group) => n + group.items.length, 0)
+  }
 
   const topSpot = buildHotspots(reports, 1)[0]
   const { unreadCount } = useNotifications()
@@ -220,7 +256,7 @@ const Feed = () => {
           <View style={styles.recentHead}>
             <Text style={styles.recentLabel}>Recent</Text>
             <TouchableOpacity
-              onPress={() => { void clearRecentSearches(); setRecents([]) }}
+              onPress={() => { void clearRecentSearches(userId); setRecents([]) }}
               hitSlop={10}
               accessibilityRole="button"
             >
@@ -249,7 +285,8 @@ const Feed = () => {
         {...scrollProps}
         contentContainerStyle={styles.scroll}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.marker} />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.marker}
+            colors={[colors.marker]} />
         }
       >
         <View style={styles.column}>
@@ -304,7 +341,14 @@ const Feed = () => {
                 return (
                   <TouchableOpacity
                     key={option.key}
-                    style={[styles.tab, active && styles.tabActive]}
+                    style={styles.tab}
+                    onLayout={(e) => {
+                      const { x, width } = e.nativeEvent.layout
+                      setTabLayouts((prev) =>
+                        prev[option.key]?.width === width && prev[option.key]?.x === x
+                          ? prev
+                          : { ...prev, [option.key]: { x, width } })
+                    }}
                     onPress={() => { tapLight(); setFilter(option.key) }}
                     accessibilityRole="button"
                     accessibilityState={{ selected: active }}
@@ -315,6 +359,15 @@ const Feed = () => {
                   </TouchableOpacity>
                 )
               })}
+              {/* One bar that travels, rather than four borders that blink
+                  on and off. It only renders once a tab has been measured,
+                  so it never starts life at zero width on the left edge. */}
+              {tabLayouts[filter] ? (
+                <Animated.View
+                  style={[styles.tabUnderline, { left: underlineX, width: underlineW }]}
+                  pointerEvents="none"
+                />
+              ) : null}
             </ScrollView>
           ) : null}
 
@@ -348,15 +401,15 @@ const Feed = () => {
                   <Text style={styles.groupHeading}>{group.title}</Text>
                 ) : null}
                 <View style={styles.grid}>
-                  {group.items.map((report) => (
-                    <TouchableOpacity
+                  {group.items.map((report, i) => (
+                    <AnimatedTile
                       key={report.id}
+                      index={groupOffset(group.key) + i}
                       style={styles.gridItem}
-                      activeOpacity={0.8}
                       onPress={() => router.push(`/item/${report.id}`)}
                     >
                       <ReportTile report={report} />
-                    </TouchableOpacity>
+                    </AnimatedTile>
                   ))}
                 </View>
               </View>
@@ -418,15 +471,21 @@ const styles = StyleSheet.create({
   scroll: {
     alignItems: 'center',
     paddingTop: 18,
-    paddingBottom: 110,
+    paddingBottom: 130,
     paddingHorizontal: 16,
     backgroundColor: colors.background,
     flexGrow: 1,
   },
   column: { width: '100%', maxWidth: layout.maxWidth },
   tabs: { gap: 20, paddingRight: 8, marginBottom: 14 },
-  tab: { paddingBottom: 6, borderBottomWidth: 2, borderBottomColor: 'transparent' },
-  tabActive: { borderBottomColor: colors.marker },
+  tab: { paddingBottom: 8 },
+  tabUnderline: {
+    position: 'absolute',
+    bottom: 0,
+    height: 2,
+    borderRadius: 2,
+    backgroundColor: colors.marker,
+  },
   tabText: { ...font.semibold, fontSize: 14, color: colors.inkSoft },
   tabTextActive: { color: colors.ink },
   // Two columns with the gap coming from space-between, so an odd last tile
