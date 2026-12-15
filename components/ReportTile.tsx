@@ -83,16 +83,24 @@ const ReportTile = ({ report }: Props) => {
       </TouchableOpacity>
 
       <View style={styles.body}>
-        <Text style={[styles.title, dimmed && styles.titleDimmed]} numberOfLines={2}>
-          {report.title}
-        </Text>
-        <RewardBadge cents={report.rewardCents} />
-        {place ? (
-          <View style={styles.placeRow}>
-            <Ionicons name="location-outline" size={12} color={colors.inkSoft} />
-            <Text style={styles.place} numberOfLines={1}>{place}</Text>
-          </View>
-        ) : null}
+        {/* Every tile in the grid must be the same height, so nothing in
+            the body may add or drop a line: the title is held to one line
+            with the reward beside it, and the place row keeps its height
+            even when the report has no place. */}
+        <View style={styles.titleRow}>
+          <Text style={[styles.title, dimmed && styles.titleDimmed]} numberOfLines={1}>
+            {report.title}
+          </Text>
+          <RewardBadge cents={report.rewardCents} compact />
+        </View>
+        <View style={styles.placeRow}>
+          {place ? (
+            <>
+              <Ionicons name="location-outline" size={12} color={colors.inkSoft} />
+              <Text style={styles.place} numberOfLines={1}>{place}</Text>
+            </>
+          ) : null}
+        </View>
       </View>
 
       {/* The kit puts a Share bar across the bottom of each card. Status is
@@ -155,10 +163,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   body: { paddingHorizontal: 10, paddingTop: 9, paddingBottom: 10, gap: 4 },
-  title: { ...font.semibold, fontSize: 14, color: colors.ink, lineHeight: 18 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 20 },
+  title: { ...font.semibold, fontSize: 14, color: colors.ink, lineHeight: 18, flexShrink: 1 },
   titleDimmed: { color: colors.inkMid },
-  placeRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  place: { ...font.regular, fontSize: 11, color: colors.inkSoft, flex: 1 },
+  placeRow: { flexDirection: 'row', alignItems: 'center', gap: 3, height: 15 },
+  place: { ...font.regular, fontSize: 11, lineHeight: 14, color: colors.inkSoft, flex: 1 },
   strip: { paddingVertical: 6, paddingHorizontal: 10, alignItems: 'center' },
   stripText: { ...font.bold, fontSize: 10, letterSpacing: 0.3 },
 })

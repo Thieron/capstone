@@ -35,7 +35,7 @@ export function SkeletonBar({ width = '100%', height = 12, radius = 6 }: BarProp
   return <Animated.View style={[styles.bar, { width, height, borderRadius: radius, opacity }]} />
 }
 
-// Matches ReportTile: square photo, two lines of text, status strip.
+// Matches ReportTile: square photo, title row, place row, status strip.
 export function SkeletonTile() {
   const opacity = usePulse()
   return (
