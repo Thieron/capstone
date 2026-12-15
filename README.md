@@ -1,131 +1,126 @@
-Download instructions: 
-On windows run 
+# PinIt
+
+PinIt is a University of Virginia capstone project that helps students find and return lost belongings on Grounds. If you lose something, you can pin where you last saw it, add a photo, and invite others to help search. If you find something, you can post where it is being held. Nearby alerts help students discover active searches, while private messages and pickup updates help the owner and finder coordinate a return.
+
+## Team
+
+University of Virginia - CS 4971 Capstone Practicum - Team Blue-09
+
+| Team member | Computing ID |
+| --- | --- |
+| Thieron Cook | `egw3dw` |
+| Hanzhe Dong | `zxy6fd` |
+| Kevin Teng | `nbk9dy` |
+| Matthew Vu | `qjy4pm` |
+
+## App builds
+
+| Version | How to access it |
+| --- | --- |
+| Android preview APK | Open the [PinIt Android build](https://expo.dev/accounts/crazyboos-team/projects/blue-09/builds/3e4a252c-dacb-455b-b97b-eccacb700408) on an Android device, download the APK, and follow the installation prompts. |
+| Current web app from source | Follow the installation instructions below to run the version on [`main`](https://github.com/uva-cs4971-f26/blue-09/tree/main). |
+
+**[VERIFY WITH TEAM before submission]** Confirm which APK was built from the final version of `main` and that a grader can download it while signed out of Expo. If the team released a newer APK, hosted website, or iOS build, add its direct link here. [Expo build history](https://expo.dev/accounts/crazyboos-team/projects/blue-09/builds)
+
+## Download and installation instructions
+
+For Android, use the APK above. To run PinIt from source, install Git and Node.js 24 LTS. Node.js includes npm.
+
+On Windows, you can install Node.js with:
+
+```powershell
 winget install OpenJS.NodeJS.LTS
+```
 
-Then to test the app run 
+Open a new terminal after installation. If you do not already have the repository, clone it:
 
+```sh
+git clone https://github.com/uva-cs4971-f26/blue-09.git
+cd blue-09
+```
+
+From the repository root, run:
+
+```sh
 npm install
 npx expo start
-## Lost report persistence
+```
 
-Before running the updated app, apply
-`supabase/migrations/202609230001_lost_reports.sql` in the **SQL Editor of the
-Supabase project configured by EXPO_PUBLIC_SUPABASE_URL**. Run it once. It creates
-`public.lost_reports`, ownership policies, and the `report-photos` storage bucket.
-The app's publishable key cannot create these database objects; do not put a
-service-role key or database password in the app.
+Press `w` in the Expo terminal to open the web app. You can also start the web version directly with `npm run web`.
 
-Reports and photos are readable by guests, matching the public feed. Only signed-in
-users can post, and only the report owner can resolve or extend a report. My Reports
-and profile report counts are filtered by account ID. Photos support JPEG, PNG, and
-WebP up to 10 MB. Posting errors preserve the form for retry. Reports reload when
-the app starts or the signed-in account changes.
+The repository includes the public Supabase client configuration for the team backend. An internet connection is required for sign-in, shared reports, photos, chat, and map tiles. Use the installed Android build to test native phone notifications and background location.
 
-Existing reports that were held only in memory cannot be recovered. Search join
-requests and custom profile edits still use local state; this change persists lost
-reports, their status/expiration, and their photos.
+Optional: To check the code from the repository root, open a second terminal and run:
 
-Validation:
-- `npx tsc --noEmit`
-- `node --test tests/reports.test.cjs`
-- Run `psql -d <empty-disposable-database> -f tests/reports-database.sql` against a
-  local PostgreSQL server as an administrator. **Do not run this test on Supabase
-  or an existing database**: it creates mock auth/storage schemas and roles.
-- In the app, sign in, post with a photo, reload, and verify My Reports. Sign out
-  and use a second account: the report should remain in the feed but should not
-  appear in the second account's My Reports. Sign back into the first account
-  and verify resolve/extend changes survive a reload.
+```sh
+npx tsc --noEmit
+npm test
+```
 
-## Report submitter names
+## Accounts for testing
 
-Run `supabase/migrations/202610210001_report_owner_names.sql` once in the shared
-Supabase SQL Editor, then reload the app. This adds “Posted by” to report cards,
-backfills existing reports from their owners' account metadata, and automatically
-captures the name for new reports. It prefers `full_name`, then `name`, then
-`username`; missing names display “Unknown user” without exposing email addresses.
-The name is a snapshot at posting time. Local profile-name edits are not persisted
-and do not change this snapshot. Profile navigation is not implemented; `owner_id`
-is retained for future profile links. Until the migration is applied, cards safely
-show “Unknown user”.
+Graders can use their own accounts. Guests can browse public reports. Sign in to post, join a search, message another user, or receive nearby-search alerts.
 
-## Search requests
+- **Email and password:** Choose **Sign up**, then enter your name, a UVA email address such as `computingID@virginia.edu`, and a password. If prompted, confirm your email before signing in.
+- **Google:** Choose the Google sign-in option and select your account. Google sign-in worked on the web during capstone QA. On the linked Android QA build, the team encountered a Google sign-in issue and completed testing with a non-Google account. Email and password is the recommended path for grading that APK.
 
-Run `supabase/migrations/202610210002_search_requests.sql` once in the shared
-Supabase SQL Editor, then reload the app. Requests now persist with the requester's
-account ID and account display-name snapshot. Only the requester and report owner
-can read a request; only the owner can approve/decline a pending request. Duplicate
-requests, joining your own report, and joining expired/resolved searches are blocked.
-The detail screen refreshes on focus and every 10 seconds while open. Approved
-requests show Message buttons for both participants, opening the shared chat screen.
+For a complete return workflow, use two accounts in separate browser profiles or on separate devices. One person acts as the owner and the other as the searcher.
 
-For local SQL checks, run `tests/search-requests.sql` after `tests/reports-database.sql`
-and `tests/report-owner-names.sql` on a fresh disposable test database. Test with two
-accounts in separate browsers/devices: request as the non-owner, approve/decline as
-the owner, and confirm that the requester sees the decision within 10 seconds.
+## Usage instructions
 
+1. **Post a lost item.** Open **Report**, choose the lost-item option, and enter the location or drop a pin where you last saw it. Choose a search radius, add a title and description, and optionally include a photo and a dollar reward. Review the report and publish.
+2. **Find a report.** Open **Feed** to browse or search by item or location. On **Map**, tap a dot to select its report and display its search circle. Tap **Open report** or tap the selected pin again to open the details.
+3. **Explore a crowded location.** Tap a numbered marker to zoom in and search the reports in that group. Dots separate as you zoom where their locations differ. For items at identical coordinates, use the names, thumbnails, and reporting times in the list. Tap **Clear** or an empty spot on the map to dismiss the selection.
+4. **Join a search.** Open another user’s report and join or request to join. If approval is required, the owner reviews the request. Once approved, both participants can tap **Message** to coordinate.
+5. **Post a found item.** Choose the found-item option in **Report**, describe the item, and enter where it is being held. Someone who recognizes it can submit a claim.
+6. **Complete the return.** An approved searcher can confirm a drop-off. The owner can check the pickup details in **My reports** and mark the item recovered after collecting it.
 
-## Chat (Supabase Realtime)
+### How nearby notifications work
 
-Run `supabase/migrations/202610260001_chat_messages.sql` once in the shared
-Supabase SQL Editor after the search-request migration. It creates private message
-storage, a participant-only profile lookup, and adds `chat_messages` to the
-`supabase_realtime` publication. Reload the app after applying it.
+To receive nearby alerts, sign in, open **Settings**, turn on **Location access**, and grant location permission. For phone alerts, allow system notifications and choose **All on** in PinIt. On a supported mobile build, granting background location permission also lets PinIt check for nearby reports while the app is in the background.
 
-Each approved request is one conversation. Both Message buttons open `/chat/<request-id>`.
-Messages persist in Postgres; INSERT notifications update the screen live. History
-is reconciled on opening, reconnecting, and returning to the foreground. Duplicate
-send responses/events are merged, and retries reuse a client message ID.
+On a location update, PinIt checks the distance from your device to active, unexpired report pins you can see. If you are within **150 meters** of another user’s pin, PinIt can add a **“You’re near a lost item”** notification with the item name and reported location. It skips your own reports and checks whether you have already been alerted about that report during its current search period. Someone already near the pin can receive an alert on a later location check, even if they were there before the report was posted.
 
-The header shows the other participant's account name and Google/auth profile
-photo (initials if unavailable). Locally edited profile photos are not uploaded
-by this feature. Only the owner and approved requester can read/send. Chat remains
-available after a report is resolved, provided its request remains approved.
-No inbox, attachments, push notifications, typing indicators, or read receipts.
+The report form lets owners select **50–200 meters**, and the map draws that selected radius. The current alert code uses **150 meters** in both foreground and background checks. For example, a report set to 200 meters displays a 200-meter circle, while a device 175 meters away is outside the current alert threshold.
 
-Validation: `node --test tests/*.test.cjs` and `npx tsc --noEmit`.
-On a disposable local database, run `tests/chat-database.sql` after the report,
-owner-name, and search-request SQL tests. This checks permissions and persistence;
-it does not emulate the hosted Supabase Realtime service.
+**Messages only** limits phone alerts to new messages. **All off** turns off phone alerts. Notifications and messages remain available inside the app. [Foreground zone checks](lib/useSearchZoneAlerts.ts) · [Background zone checks](lib/backgroundLocation.ts) · [Notification preferences](lib/notificationSettings.ts)
 
-Live acceptance check: open the same approved request with two accounts in separate
-browsers/devices, tap Message on both sides, and send in both directions. Verify
-left/right alignment, live arrival without refresh, saved history after reload,
-recovery after disconnecting, and denial of the chat URL for a third account.
+## Database and feature notes
 
-## Delete reports
+The app reads `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. The publishable key is for the client. Service-role keys and database passwords belong on the server.
 
-Apply `supabase/migrations/202611110001_delete_reports.sql` once in the shared
-Supabase SQL Editor. Owners can delete searching or recovered reports from My
-Reports after confirming. Database policies prevent other accounts from deleting.
-Deletion is permanent and cascades to search requests, chat messages, and linked
-report notifications. The client also attempts to remove the report photo from
-Storage after deleting the database row; failed photo cleanup is logged and does
-not undo deletion. No live data was deleted during development tests.
+The migrations below document the original feature setup. For backend maintenance, check the project’s applied migrations against the [full migration history](supabase/migrations) before applying pending changes. Graders using the team backend can go directly to the app.
 
-Local database verification: run `tests/delete-reports.sql` after the existing
-report, owner-name, search-request, and chat SQL tests on a disposable database.
+### Lost report persistence and submitter names
 
-## Ready for pickup
+`202609230001_lost_reports.sql` creates `public.lost_reports`, ownership policies, and the `report-photos` storage bucket. `202610210001_report_owner_names.sql` adds the submitter name and backfills existing reports from account metadata. Later profile migrations update how names appear across the app.
 
-Apply `supabase/migrations/202611110002_ready_for_pickup.sql` once after the chat
-migration. Confirming “I've dropped it off” records Newcomb Hall First-Floor
-Information Desk and changes the report to `ready_for_pickup`. Only approved non-owner searchers can do this. Status and chat notices commit atomically, and
-retries while already ready do not duplicate notices. Existing plain-text return
-messages are not automatically treated as confirmed drop-offs.
+Public reports and their photos are readable by guests. Only signed-in users can post, and only the owner can resolve or extend a report. **My reports** is filtered by account ID. Photos support JPEG, PNG, and WebP up to 10 MB. Posting errors preserve the form for retry.
 
-Ready reports leave active feed/map results and appear in My Reports under Ready
-for pickup. Owners can mark recovered, delete, or reopen for 24 hours. Reopening
-clears the pickup details. Owners cannot notify themselves of a return; they can mark their item recovered. Existing chats
-remain usable, and new join requests are blocked while ready. Feed/map/My Reports
-refresh on focus; pull-to-refresh is also available on the feed.
+### Search requests and chat
 
-Run `tests/ready-for-pickup.sql` after the existing chat database test on a disposable
-local database to check transitions, authorization, retry behavior and join blocking.
+`202610210002_search_requests.sql` adds persistent search requests. The requester and report owner can read a request, and the owner can approve or decline a pending request. Duplicate requests and requests to join your own report are blocked.
 
+`202610260001_chat_messages.sql` adds private message storage and Supabase Realtime updates. Messages persist in Postgres. The chat screen reconciles history when opened, after reconnecting, and when returning to the foreground. Later inbox and chat migrations display approved searches between the same two people as one conversation.
 
-### Searcher-only return notification correction
+### Ready for pickup and report deletion
 
-Apply `202611110003_searcher_only_dropoff.sql` after the ready-for-pickup migration.
-It disallows owner drop-off confirmations at the database level. Notify return is
-shown only for approved non-owner searchers, never in My Reports (including expired
-reports). Approved searchers may still report a real drop-off after search expiry.
+`202611110002_ready_for_pickup.sql` and `202611110003_searcher_only_dropoff.sql` implement confirmed drop-offs. An approved searcher can choose **I’ve dropped it off** to record a return at the Newcomb Hall First-Floor Information Desk. The report leaves the active feed and map and appears under **Ready for pickup** in the owner’s **My reports**. The owner can mark it recovered or reopen the search. Reopening clears the pickup details.
+
+`202611110001_delete_reports.sql` lets owners delete their reports after confirmation. Deletion is permanent and removes linked search requests, chat messages, and report notifications. The client also attempts to remove the report photo from Storage.
+
+## Sources
+
+| Source | Use in PinIt |
+| --- | --- |
+| Abdullah Adam, [*lost & Found UI kit*](https://www.behance.net/gallery/96864377/lost-Found-UI-kit), Behance, May 10, 2020 | Visual reference for the map interface, including compact dots and the selected-pin treatment. |
+| [Expo SDK](https://docs.expo.dev/versions/v58.0.0/), [Expo Router](https://docs.expo.dev/router/introduction/), and [EAS Build](https://docs.expo.dev/build/introduction/) | App framework, navigation, and Android builds. |
+| [Expo push notification setup](https://docs.expo.dev/push-notifications/push-notifications-setup/), [Expo Location](https://docs.expo.dev/versions/v58.0.0/sdk/location/), and [Expo ImagePicker](https://docs.expo.dev/versions/v58.0.0/sdk/imagepicker/) | Phone notifications, location access, and report photos. |
+| [React Native](https://reactnative.dev/docs/getting-started) and the [gesture responder system](https://reactnative.dev/docs/gesture-responder-system) | Interface components, touch interactions, and the search-radius control. |
+| [Supabase Expo and React Native tutorial](https://supabase.com/docs/guides/getting-started/tutorials/with-expo-react-native) and [Supabase Realtime](https://supabase.com/docs/guides/realtime) | Authentication, client setup, and live data updates. |
+| [Leaflet](https://leafletjs.com/), [React Leaflet](https://react-leaflet.js.org/), [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), and [react-native-maps](https://github.com/react-native-maps/react-native-maps) | Interactive maps, web map tiles, markers, and radius overlays. |
+| [UVA Guest Services](https://majorevents.virginia.edu/food-lost-found-guest-services), [UVA Transit](https://parking.virginia.edu/transitroutes), and [UVA Police FAQs](https://uvapolice.virginia.edu/faqs) | Background on lost-and-found services on Grounds. |
+| *HooFoundIt – A Lost & Found App for UVA Students*, Ivan Kisselev, Shawn Malik, and Levi Dawit (UVA, 2025), and [*CrowdFound*](https://doi.org/10.1145/2702613.2732757) | Prior work on campus lost-and-found systems and crowdsourced searches. |
+| [OpenAI ChatGPT](https://chatgpt.com/) and [Anthropic Claude](https://claude.ai/) | Assistance with implementation, debugging, interface revisions, and documentation. Source comments identify specific AI-assisted contributions. |
+
+**[VERIFY WITH TEAM before submission]** Confirm whether teammates used any additional generative AI tools, third-party assets, or implementation references that need credit.
