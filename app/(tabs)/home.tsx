@@ -75,7 +75,7 @@ const Feed = () => {
   const router = useRouter()
   // The feed filters the full list itself now, so the Recovered tab has
   // something to show. Hotspots needs resolved reports for its recovery rate.
-  const { reports, loading, loadError, refreshReports } = useReports()
+  const { reports, loading, loadError, refreshReports, userId } = useReports()
   useFocusEffect(useCallback(() => { void refreshReports() }, [refreshReports]))
   const [refreshing, setRefreshing] = useState(false)
   const [spotsOpen, setSpotsOpen] = useState(false)
@@ -99,9 +99,11 @@ const Feed = () => {
   useEffect(() => {
     if (!searchOpen) return
     let active = true
-    void loadRecentSearches().then((found) => { if (active) setRecents(found) })
+    void loadRecentSearches(userId).then((found) => { if (active) setRecents(found) })
     return () => { active = false }
-  }, [searchOpen])
+    // userId is a dependency so switching account swaps the list rather
+    // than showing the previous person's.
+  }, [searchOpen, userId])
 
   const closeSearch = () => {
     tapLight()
@@ -112,7 +114,7 @@ const Feed = () => {
   // Saved on submit rather than on every keystroke, so the list holds things
   // someone meant to search for, not every prefix they typed on the way.
   const commitSearch = () => {
-    void rememberSearch(query).then(setRecents)
+    void rememberSearch(userId, query).then(setRecents)
   }
 
   const onRefresh = async () => {
@@ -254,7 +256,7 @@ const Feed = () => {
           <View style={styles.recentHead}>
             <Text style={styles.recentLabel}>Recent</Text>
             <TouchableOpacity
-              onPress={() => { void clearRecentSearches(); setRecents([]) }}
+              onPress={() => { void clearRecentSearches(userId); setRecents([]) }}
               hitSlop={10}
               accessibilityRole="button"
             >
@@ -469,7 +471,7 @@ const styles = StyleSheet.create({
   scroll: {
     alignItems: 'center',
     paddingTop: 18,
-    paddingBottom: 110,
+    paddingBottom: 130,
     paddingHorizontal: 16,
     backgroundColor: colors.background,
     flexGrow: 1,

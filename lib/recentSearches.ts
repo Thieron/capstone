@@ -8,13 +8,20 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 // Not on the account. What you looked for is a device habit rather than
 // something worth syncing, and keeping it local means it needs no table, no
 // policy and no decision about who else can read it.
+//
+// Local does not mean shared, though. These used to sit under one key for
+// the whole device, so two people signing into the same phone saw each
+// other's searches. The key now carries the user id, and a signed-out
+// visitor gets a guest list of their own.
 
-const KEY = 'pinit.recentSearches'
 const LIMIT = 5
 
-export async function loadRecentSearches(): Promise<string[]> {
+const keyFor = (userId: string | null) =>
+  userId ? `pinit.recentSearches.${userId}` : 'pinit.recentSearches.guest'
+
+export async function loadRecentSearches(userId: string | null): Promise<string[]> {
   try {
-    const raw = await AsyncStorage.getItem(KEY)
+    const raw = await AsyncStorage.getItem(keyFor(userId))
     if (!raw) return []
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
@@ -28,25 +35,25 @@ export async function loadRecentSearches(): Promise<string[]> {
 
 // Most recent first, no duplicates, case-insensitively. Searching for the
 // same thing twice should move it to the top rather than list it twice.
-export async function rememberSearch(query: string): Promise<string[]> {
+export async function rememberSearch(userId: string | null, query: string): Promise<string[]> {
   const trimmed = query.trim()
-  if (!trimmed) return loadRecentSearches()
+  if (!trimmed) return loadRecentSearches(userId)
   try {
-    const existing = await loadRecentSearches()
+    const existing = await loadRecentSearches(userId)
     const next = [
       trimmed,
       ...existing.filter((entry) => entry.toLowerCase() !== trimmed.toLowerCase()),
     ].slice(0, LIMIT)
-    await AsyncStorage.setItem(KEY, JSON.stringify(next))
+    await AsyncStorage.setItem(keyFor(userId), JSON.stringify(next))
     return next
   } catch {
-    return loadRecentSearches()
+    return loadRecentSearches(userId)
   }
 }
 
-export async function clearRecentSearches(): Promise<void> {
+export async function clearRecentSearches(userId: string | null): Promise<void> {
   try {
-    await AsyncStorage.removeItem(KEY)
+    await AsyncStorage.removeItem(keyFor(userId))
   } catch {
     // Nothing to tell the person. The list is a convenience.
   }

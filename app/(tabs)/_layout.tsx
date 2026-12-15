@@ -14,10 +14,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 // components reject. The tab bar always passes the hex we set above, so the
 // fallback plus cast is safe.
 export default function TabsLayout() {
-  // The default bar is 49px, which is the height for icons alone: turning
-  // labels on inside it just clips them. Height has to include the home
-  // indicator rather than replace it, or the bar sits under the gesture
-  // bar on a notched phone.
+  // The default bar is 49px, the height for icons alone, so turning labels
+  // on inside it just clips them: the label's own wrapper collapses under
+  // overflow hidden. 64 is the smallest height that measured clean, and it
+  // is more slack than icon plus label arithmetic suggests, because the
+  // navigator's own row layout wants room of its own. 52 looked like it
+  // should work and halved the label.
+  //
+  // The height includes the gesture inset rather than replacing it, or the
+  // bar sits under the home indicator on a notched phone.
   const insets = useSafeAreaInsets()
   return (
     <Tabs
