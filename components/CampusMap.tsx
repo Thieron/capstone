@@ -1,10 +1,11 @@
 // Native (iOS / Android) version. Metro picks CampusMap.web.tsx on web instead,
 // so react-native-maps is never bundled for the browser.
-import { useEffect, useRef } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import MapView, { Circle, Marker, Region } from 'react-native-maps';
 import {
     CampusMapProps,
+    groupMapPins,
     MAP_COLORS,
     MAX_ZOOM,
     MIN_ZOOM,
@@ -34,7 +35,8 @@ function Pin({ fill }: { fill: string }) {
 export default function CampusMap({
     pins,
     radiusMeters = SEARCH_RADIUS_M,
-    onPinPress,
+    activePinId,
+    onMarkerPress,
     selected,
     onMapPress,
     userLocation,
@@ -43,6 +45,10 @@ export default function CampusMap({
     recenterKey,
 }: CampusMapProps) {
     const mapRef = useRef<MapView>(null);
+
+    const [width, setWidth] = useState(390);
+    const [longitudeDelta, setLongitudeDelta] = useState(0.009);
+    const groups = groupMapPins(pins, longitudeDelta / Math.max(1, width));
 
     // Hard bounds on Google Maps (Android). iOS Apple Maps ignores this,
     // so the clamp below snaps the camera back if someone drags off Grounds.
@@ -54,6 +60,7 @@ export default function CampusMap({
     };
 
     const handleRegionChangeComplete = (r: Region) => {
+        setLongitudeDelta(r.longitudeDelta);
         const latitude = clamp(r.latitude, UVA_BOUNDS.south, UVA_BOUNDS.north);
         const longitude = clamp(r.longitude, UVA_BOUNDS.west, UVA_BOUNDS.east);
         if (latitude !== r.latitude || longitude !== r.longitude) {
@@ -82,6 +89,7 @@ export default function CampusMap({
             initialRegion={{ ...UVA_CENTER, latitudeDelta: 0.009, longitudeDelta: 0.009 }}
             minZoomLevel={MIN_ZOOM}
             maxZoomLevel={MAX_ZOOM}
+            onLayout={e => setWidth(e.nativeEvent.layout.width)}
             onMapReady={handleMapReady}
             onRegionChangeComplete={handleRegionChangeComplete}
             onPress={(e) => {
@@ -97,7 +105,7 @@ export default function CampusMap({
         >
             {/* Each zone uses its own report's radius; radiusMeters is only
                 the fallback. Updated with Claude on 2026-11-20. */}
-            {pins.map((pin) => (
+            {pins.filter(pin => pin.id === activePinId).map((pin) => (
                 <Circle
                     key={`zone-${pin.id}`}
                     center={{ latitude: pin.latitude, longitude: pin.longitude }}
@@ -107,23 +115,29 @@ export default function CampusMap({
                     strokeWidth={1}
                 />
             ))}
-            {pins.map((pin) => (
-                <Marker
-                    key={pin.id}
-                    coordinate={{ latitude: pin.latitude, longitude: pin.longitude }}
-                    title={pin.title}
-                    description={pin.subtitle}
-                    // The tip of the tail sits on the coordinate, not the
-                    // middle of the circle.
-                    anchor={{ x: 0.5, y: 1 }}
-                    // The pin never changes once drawn, so this stops the map
-                    // re-rasterising every marker on each frame.
-                    tracksViewChanges={false}
-                    onCalloutPress={() => onPinPress?.(pin)}
-                >
-                    <Pin fill={MAP_COLORS.marker} />
-                </Marker>
-            ))}
+            {groups.map(group => {
+                const active = group.find(pin => pin.id === activePinId);
+                const pin = active ?? group[0];
+                const count = group.length;
+                return (
+                    <Marker
+                        key={JSON.stringify([group[0].id, active?.id, count])}
+                        coordinate={pin}
+                        anchor={{ x: 0.5, y: active ? 1 : 0.5 }}
+                        zIndex={active ? 2 : 1}
+                        accessibilityLabel={active || count === 1 ? pin.title : `Choose from ${count} nearby reports`}
+                        onPress={() => onMarkerPress?.(active ? [active] : group)}
+                    >
+                        {active ? <Pin fill={MAP_COLORS.marker} /> : (
+                            <View style={styles.dotTarget} collapsable={false}>
+                                <View style={[styles.dot, count > 1 && styles.group]}>
+                                    {count > 1 && <Text style={styles.count}>{count}</Text>}
+                                </View>
+                            </View>
+                        )}
+                    </Marker>
+                );
+            })}
 
             {/* Navy rather than orange: this is the pin you are placing, not
                 one of the reports already on the map. Its circle is
@@ -166,6 +180,10 @@ export default function CampusMap({
 }
 
 const styles = StyleSheet.create({
+    dotTarget: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+    dot: { width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: 'white', backgroundColor: MAP_COLORS.marker },
+    group: { width: 'auto', minWidth: 30, height: 30, borderRadius: 15, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' },
+    count: { color: 'white', fontSize: 13, fontWeight: '700' },
     pinWrap: { alignItems: 'center' },
     pinHead: {
         width: 26,

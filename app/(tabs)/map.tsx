@@ -4,6 +4,7 @@ import {
   Easing,
   PanResponder,
   LayoutChangeEvent,
+  Keyboard,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -45,6 +46,8 @@ const MapScreen = () => {
   const [menuOpen, setMenuOpen] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
+  const [activeId, setActiveId] = useState<string>()
+  const [nearbyIds, setNearbyIds] = useState<string[]>([])
   const [query, setQuery] = useState('')
   // Measured rather than taken from the window, because the header and the
   // tab bar both eat into it.
@@ -184,24 +187,31 @@ const MapScreen = () => {
       : []
   )
 
-  // Searches no longer share one radius, so the chip sums up the circles on
-  // the map: one value if they all match, otherwise the smallest to largest.
-  const radii = pins.map((pin) => pin.radius ?? SEARCH_RADIUS_M)
-  const smallest = Math.min(...radii)
-  const largest = Math.max(...radii)
-  const radiusLabel = pins.length === 0
-    ? null
-    : smallest === largest
-      ? `Search radius ${formatRadius(smallest)}`
-      : `Search radius ${smallest}–${formatRadius(largest)}`
-
-  // The app had no search anywhere. The sheet is where someone is already
-  // looking for a specific item, so it starts here.
-  // Was its own substring test over three fields. It now calls the same
-  // matcher the feed uses, so a search that finds something on one screen
-  // finds it on the other.
+  const activePin = pins.find(pin => pin.id === activeId)
+  const nearby = live.filter(report => nearbyIds.includes(report.id))
+  const choosing = !activePin && nearby.length > 0
   const needle = query.trim()
-  const matches = searchReports(live, query)
+  const matches = activePin
+    ? live.filter(report => report.id === activePin.id)
+    : choosing ? nearby : searchReports(live, query)
+
+  const browse = () => {
+    setActiveId(undefined)
+    setNearbyIds([])
+  }
+
+  const pressMarker = (group: MapPin[]) => {
+    Keyboard.dismiss()
+    tapLight()
+    if (group.length === 1 && group[0].id === activePin?.id) {
+      router.push(`/item/${group[0].id}`)
+      return
+    }
+    setQuery('')
+    setNearbyIds(group.length > 1 ? group.map(pin => pin.id) : [])
+    setActiveId(group.length === 1 ? group[0].id : undefined)
+    setSheetOpen(group.length > 1)
+  }
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -217,14 +227,15 @@ const MapScreen = () => {
       >
         <CampusMap
           pins={pins}
-          onPinPress={(pin) => router.push(`/item/${pin.id}`)}
+          activePinId={activePin?.id}
+          onMarkerPress={pressMarker}
           userLocation={me}
           recenterKey={recenterKey}
         />
 
-        {radiusLabel ? (
+        {activePin ? (
           <View style={styles.radiusChip} pointerEvents="none">
-            <Text style={styles.radiusChipText}>{radiusLabel}</Text>
+            <Text style={styles.radiusChipText}>Search radius {formatRadius(activePin.radius ?? SEARCH_RADIUS_M)}</Text>
           </View>
         ) : null}
 
@@ -265,7 +276,25 @@ const MapScreen = () => {
             <View style={styles.grab} />
           </View>
 
-          <View style={styles.searchRow}>
+          {activePin || choosing ? (
+            <View style={styles.selectionHeader}>
+              <Text style={styles.selectionTitle}>
+                {activePin ? 'Selected report' : `${nearby.length} nearby reports`}
+              </Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={() => {
+                  if (activePin && nearby.length > 1) {
+                    setActiveId(undefined)
+                    setSheetOpen(true)
+                  } else browse()
+                }}
+                style={styles.backButton}
+              >
+                <Text style={styles.backLabel}>{activePin && nearby.length > 1 ? 'Nearby reports' : 'All reports'}</Text>
+              </TouchableOpacity>
+            </View>
+          ) : <View style={styles.searchRow}>
             <Ionicons name="search" size={16} color={colors.inkSoft} />
             <TextInput
               style={styles.searchInput}
@@ -288,13 +317,15 @@ const MapScreen = () => {
                 <Ionicons name="close-circle" size={16} color={colors.inkSoft} />
               </TouchableOpacity>
             ) : null}
-          </View>
+          </View>}
 
           <Text style={styles.legend}>
-            The pin is where it was lost. The circle is who gets notified.
+            {activePin ? 'The circle shows the notification area.' : choosing
+              ? 'Choose a report to see its pin.' : 'Tap a dot to select a report, or a number to see nearby reports.'}
           </Text>
 
           <ScrollView
+            key={activePin?.id ?? (choosing ? nearbyIds.join(',') : 'browse')}
             contentContainerStyle={styles.list}
             keyboardShouldPersistTaps="handled"
             refreshControl={
@@ -325,8 +356,16 @@ const MapScreen = () => {
                   <TouchableOpacity
                     key={report.id}
                     activeOpacity={0.7}
-                    style={styles.pinRow}
-                    onPress={() => router.push(`/item/${report.id}`)}
+                    style={[styles.pinRow, activePin && styles.activeRow]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${choosing ? 'Select' : 'Open'} ${report.title}`}
+                    onPress={() => {
+                      if (choosing) {
+                        tapLight()
+                        setActiveId(report.id)
+                        setSheetOpen(false)
+                      } else router.push(`/item/${report.id}`)
+                    }}
                   >
                     <Ionicons
                       name={unplotted ? 'help-circle-outline' : 'location'}
@@ -340,6 +379,7 @@ const MapScreen = () => {
                         {unplotted ? ' · no pin dropped' : ` · ${formatRadius(report.searchRadius)} radius`}
                       </Text>
                     </View>
+                    {activePin && <Text style={styles.backLabel}>Open report</Text>}
                     <Ionicons name="chevron-forward" size={16} color={colors.inkSoft} />
                   </TouchableOpacity>
                 )
@@ -398,6 +438,11 @@ const styles = StyleSheet.create({
   },
   grabArea: { alignItems: 'center', paddingTop: 10, paddingBottom: 12, marginBottom: -4 },
   grab: { width: 44, height: 5, borderRadius: 3, backgroundColor: colors.border },
+  selectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  selectionTitle: { ...font.semibold, color: colors.ink, fontSize: 17 },
+  backButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 6 },
+  backLabel: { ...font.semibold, color: colors.markerText, fontSize: 13 },
+  activeRow: { backgroundColor: colors.markerSoft },
   searchRow: {
     flexDirection: 'row',
     alignItems: 'center',

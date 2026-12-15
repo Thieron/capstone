@@ -49,10 +49,24 @@ export const distanceMeters = (a: Coordinate, b: Coordinate) => {
     return 2 * R * Math.asin(Math.sqrt(h));
 };
 
+// Keep a touch target between markers. The group stays anchored to an actual
+// report location and splits naturally as the map scale increases.
+export function groupMapPins(pins: MapPin[], longitudePerPixel: number) {
+    const groups: MapPin[][] = [];
+    for (const pin of pins) {
+        const metersPerPixel = longitudePerPixel * 111320 * Math.cos(pin.latitude * Math.PI / 180);
+        const group = groups.find(([anchor]) => distanceMeters(anchor, pin) < 44 * metersPerPixel);
+        if (group) group.push(pin);
+        else groups.push([pin]);
+    }
+    return groups;
+}
+
 export type CampusMapProps = {
     pins: MapPin[];
     radiusMeters?: number;
-    onPinPress?: (pin: MapPin) => void;
+    activePinId?: string;
+    onMarkerPress?: (pins: MapPin[]) => void;
     // Picker mode (Report screen): tap the map to place a pin.
     selected?: Coordinate | null;
     onMapPress?: (coord: Coordinate) => void;
