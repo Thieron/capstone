@@ -20,8 +20,6 @@ University of Virginia - CS 4971 Capstone Practicum - Team Blue-09
 | Android preview APK | Open the [PinIt Android build](https://expo.dev/accounts/crazyboos-team/projects/blue-09/builds/f2525b22-2f1d-42af-9511-b2536b8dcc88) on an Android device, download the APK, and follow the installation prompts. |
 | Current web app from source | Follow the installation instructions below to run the version on [`main`](https://github.com/uva-cs4971-f26/blue-09/tree/main). |
 
-**[VERIFY WITH TEAM before submission]** Confirm which APK was built from the final version of `main` and that a grader can download it while signed out of Expo. If the team released a newer APK, hosted website, or iOS build, add its direct link here. [Expo build history](https://expo.dev/accounts/crazyboos-team/projects/blue-09/builds)
-
 ## Download and installation instructions
 
 For Android, use the APK above. To run PinIt from source, install Git and Node.js 24 LTS. Node.js includes npm.
@@ -122,5 +120,3 @@ Public reports and their photos are readable by guests. Only signed-in users can
 | [UVA Guest Services](https://majorevents.virginia.edu/food-lost-found-guest-services), [UVA Transit](https://parking.virginia.edu/transitroutes), and [UVA Police FAQs](https://uvapolice.virginia.edu/faqs) | Background on lost-and-found services on Grounds. |
 | *HooFoundIt – A Lost & Found App for UVA Students*, Ivan Kisselev, Shawn Malik, and Levi Dawit (UVA, 2025), and [*CrowdFound*](https://doi.org/10.1145/2702613.2732757) | Prior work on campus lost-and-found systems and crowdsourced searches. |
 | [OpenAI ChatGPT](https://chatgpt.com/) and [Anthropic Claude](https://claude.ai/) | Assistance with implementation, debugging, interface revisions, and documentation. Source comments identify specific AI-assisted contributions. |
-
-**[VERIFY WITH TEAM before submission]** Confirm whether teammates used any additional generative AI tools, third-party assets, or implementation references that need credit.
