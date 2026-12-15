@@ -62,6 +62,30 @@ export function groupMapPins(pins: MapPin[], longitudePerPixel: number) {
     return groups;
 }
 
+// Fit the group inside the exposed map with space around its outer markers.
+// On Grounds, longitude scaled by cos(latitude) approximates the local map scale.
+export function cameraForPins([first, ...rest]: Coordinate[], width: number, height: number) {
+    let north = first.latitude, south = first.latitude;
+    let east = first.longitude, west = first.longitude;
+    for (const point of rest) {
+        north = Math.max(north, point.latitude);
+        south = Math.min(south, point.latitude);
+        east = Math.max(east, point.longitude);
+        west = Math.min(west, point.longitude);
+    }
+    const latitude = (north + south) / 2;
+    const scale = Math.cos(latitude * Math.PI / 180);
+    const degreesPerPixel = Math.max(
+        (east - west) / Math.max(1, width - 72),
+        (north - south) / (scale * Math.max(1, height - 96)),
+    );
+    const fitZoom = Math.floor(Math.log2(360 / (256 * degreesPerPixel)));
+    return {
+        center: { latitude, longitude: (east + west) / 2 },
+        zoom: Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, fitZoom)),
+    };
+}
+
 export type CampusMapProps = {
     pins: MapPin[];
     radiusMeters?: number;

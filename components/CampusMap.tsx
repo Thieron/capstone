@@ -47,7 +47,7 @@ export default function CampusMap({
 }: CampusMapProps) {
     const mapRef = useRef<MapView>(null);
 
-    const [width, setWidth] = useState(390);
+    const [{ width, height }, setSize] = useState({ width: 390, height: 600 });
     const [longitudeDelta, setLongitudeDelta] = useState(0.009);
     const groups = groupMapPins(pins, longitudeDelta / Math.max(1, width));
 
@@ -74,14 +74,13 @@ export default function CampusMap({
     useEffect(() => {
         const target = recenterTo ?? userLocation;
         if (!recenterKey || !target) return;
-        // Deltas rather than a zoom level on native. 0.004 is roughly the
-        // zoom 17 the web build uses; a wider recenterZoom opens it out.
-        const delta = recenterZoom && recenterZoom < 17 ? 0.009 : 0.004;
+        const longitudeDelta = width * 360 / (256 * 2 ** (recenterZoom ?? 17));
+        const latitudeDelta = longitudeDelta * height / width * Math.cos(target.latitude * Math.PI / 180);
         mapRef.current?.animateToRegion(
-            { ...target, latitudeDelta: delta, longitudeDelta: delta },
+            { ...target, latitudeDelta, longitudeDelta },
             600,
         );
-    }, [recenterKey, recenterTo, recenterZoom, userLocation]);
+    }, [recenterKey, recenterTo, recenterZoom, userLocation, width, height]);
 
     return (
         <MapView
@@ -90,7 +89,9 @@ export default function CampusMap({
             initialRegion={{ ...UVA_CENTER, latitudeDelta: 0.009, longitudeDelta: 0.009 }}
             minZoomLevel={MIN_ZOOM}
             maxZoomLevel={MAX_ZOOM}
-            onLayout={e => setWidth(e.nativeEvent.layout.width)}
+            onLayout={({ nativeEvent: { layout } }) => {
+                if (layout.width && layout.height) setSize({ width: layout.width, height: layout.height });
+            }}
             onMapReady={handleMapReady}
             onRegionChangeComplete={handleRegionChangeComplete}
             onPress={(e) => {
@@ -104,6 +105,7 @@ export default function CampusMap({
             customMapStyle={MUTED_MAP_STYLE}
             showsPointsOfInterests={false}
             showsUserLocation={false}
+            moveOnMarkerPress={false}
             toolbarEnabled={false}
         >
             {/* Each zone uses its own report's radius; radiusMeters is only
