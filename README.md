@@ -66,16 +66,20 @@ For a complete return workflow, use two accounts in separate browser profiles or
 
 ## Usage instructions
 
-1. **Post a lost item.** Open **Report**, choose the lost-item option, and enter the location or drop a pin where you last saw it. Choose a search radius, add a title and description, and optionally include a photo and a dollar reward. Review the report and publish.
+1. **Post a lost item.** Open **Report**, choose the lost-item option, then drop a pin where you last saw it and describe the area. Both are required, or switch to **Exact spot** and name the building. Choose a search radius, add a title and description, and optionally include a photo and a dollar reward. Review the report and publish.
 2. **Find a report.** Open **Feed** to browse or search by item or location. On **Map**, tap a dot to select its report and display its search circle. Tap **Open report** or tap the selected pin again to open the details.
 3. **Explore a crowded location.** Tap a numbered marker to zoom in and search the reports in that group. Dots separate as you zoom where their locations differ. For items at identical coordinates, use the names, thumbnails, and reporting times in the list. Tap **Clear** or an empty spot on the map to dismiss the selection.
 4. **Join a search.** Open another user’s report and join or request to join. If approval is required, the owner reviews the request. Once approved, both participants can tap **Message** to coordinate.
-5. **Post a found item.** Choose the found-item option in **Report**, describe the item, and enter where it is being held. Someone who recognizes it can submit a claim.
+5. **Post a found item.** Choose the found-item option in **Report**, describe the item, and enter where it is being held. It appears under **Turned in** in the feed, and someone who recognizes it can submit a claim.
 6. **Complete the return.** An approved searcher can confirm a drop-off. The owner can check the pickup details in **My reports** and mark the item recovered after collecting it.
+7. **Edit a report.** The pencil in a report's header opens the wording and reward for editing. A reward can be raised at any time but not lowered once a searcher has been approved, and a recovered report cannot be edited.
+
+### Rewards and Venmo
+A lost report can carry a reward of $1 to $200. Each person sets their own Venmo username in **Settings**. On a report with a reward, the owner sees **Pay** on the card of each searcher they approved, and an approved searcher sees **Request** on their own banner. Both open Venmo with the amount and a note already filled in. PinIt never holds or moves money, and a username is visible only between two people on opposite sides of the same rewarded report.
 
 ### How nearby notifications work
 
-To receive nearby alerts, sign in, open **Settings**, turn on **Location access**, and grant location permission. For phone alerts, allow system notifications and choose **All on** in PinIt. On a supported mobile build, granting background location permission also lets PinIt check for nearby reports while the app is in the background.
+To receive nearby alerts, sign in, open the menu and choose **Settings**, turn on **Location access**, and grant location permission. For phone alerts, allow system notifications and choose **All on** in PinIt. On a supported mobile build, granting background location permission also lets PinIt check for nearby reports while the app is in the background.
 
 On a location update, PinIt checks the distance from your device to active, unexpired report pins you can see. If you are within **150 meters** of another user’s pin, PinIt can add a **“You’re near a lost item”** notification with the item name and reported location. It skips your own reports and checks whether you have already been alerted about that report during its current search period. Someone already near the pin can receive an alert on a later location check, even if they were there before the report was posted.
 
