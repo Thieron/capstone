@@ -17,7 +17,7 @@ University of Virginia - CS 4971 Capstone Practicum - Team Blue-09
 
 | Version | How to access it |
 | --- | --- |
-| Android preview APK | Open the [PinIt Android build](https://expo.dev/accounts/crazyboos-team/projects/blue-09/builds/3e4a252c-dacb-455b-b97b-eccacb700408) on an Android device, download the APK, and follow the installation prompts. |
+| Android preview APK | Open the [PinIt Android build](https://expo.dev/accounts/crazyboos-team/projects/blue-09/builds/f2525b22-2f1d-42af-9511-b2536b8dcc88) on an Android device, download the APK, and follow the installation prompts. |
 | Current web app from source | Follow the installation instructions below to run the version on [`main`](https://github.com/uva-cs4971-f26/blue-09/tree/main). |
 
 **[VERIFY WITH TEAM before submission]** Confirm which APK was built from the final version of `main` and that a grader can download it while signed out of Expo. If the team released a newer APK, hosted website, or iOS build, add its direct link here. [Expo build history](https://expo.dev/accounts/crazyboos-team/projects/blue-09/builds)
